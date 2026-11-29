@@ -3,8 +3,9 @@
  * - Chế độ Firebase: dùng Firebase Auth (mật khẩu lưu & băm phía Google).
  * - Chế độ demo (chưa nối Firebase): mật khẩu lưu dưới dạng SHA-256 + salt
  *   trong bản ghi nhân viên; tài khoản admin mặc định được tạo ở lần chạy đầu.
- * Màn hình đăng nhập: không gợi ý, không điền sẵn tên/mật khẩu; nút "Ghi nhớ"
- * chỉ lưu TÊN ĐĂNG NHẬP, mật khẩu luôn phải tự gõ lại. */
+ * Nút "Ghi nhớ đăng nhập": luôn lưu TÊN ĐĂNG NHẬP để điền sẵn lần sau; khi
+ * tích vào thì phiên đăng nhập còn được giữ lại sau khi đóng tab/trình duyệt
+ * (không tích thì đóng tab là phải đăng nhập lại như trước). */
 const Auth = (() => {
   const SESSION_KEY = "komati_session";
   const REMEMBER_KEY = "komati_remember_user";
@@ -63,10 +64,20 @@ const Auth = (() => {
     return { ok: true, user: emp };
   }
 
-  async function loginFirebase(username, password) {
+  async function loginFirebase(username, password, remember) {
     // Firebase Auth cần email. Sếp có thể gõ "admin" hoặc cả email "admin@komati.local":
     // nếu đã có @ thì dùng nguyên, chưa có thì tự thêm @komati.local.
     const email = username.includes("@") ? username.toLowerCase() : username.toLowerCase() + "@komati.local";
+    // "Ghi nhớ đăng nhập": giữ phiên Firebase ở máy (LOCAL) để lần sau mở app
+    // vẫn còn đăng nhập; không tích thì phiên chỉ sống trong tab (SESSION).
+    // Phải đặt trước khi đăng nhập mới có hiệu lực.
+    if (typeof firebase !== "undefined" && firebase.auth) {
+      try {
+        await firebase.auth().setPersistence(remember
+          ? firebase.auth.Auth.Persistence.LOCAL
+          : firebase.auth.Auth.Persistence.SESSION);
+      } catch (e) { /* giữ kiểu lưu mặc định nếu đặt không được */ }
+    }
     // Đăng nhập và tải dữ liệu đều có giới hạn 20 giây: mạng chập chờn làm
     // yêu cầu treo mãi thì app báo rõ để thử lại, thay vì kẹt ở "Đang đăng nhập...".
     let cred;
@@ -95,7 +106,7 @@ const Auth = (() => {
     return { ok: true, user: emp };
   }
 
-  async function login(username, password) {
+  async function login(username, password, remember) {
     username = (username || "").trim();
     if (!username || !password) return { ok: false, error: "Vui lòng nhập tên đăng nhập và mật khẩu." };
     // App đã nối Firebase nhưng thư viện Firebase chưa tải xong (mất mạng
@@ -106,10 +117,17 @@ const Auth = (() => {
       return { ok: false, error: "Không tải được dịch vụ đăng nhập. Kiểm tra mạng rồi tải lại trang." };
     }
     try {
-      const res = DB.isFirebase() ? await loginFirebase(username, password) : await loginDemo(username, password);
+      const res = DB.isFirebase() ? await loginFirebase(username, password, remember) : await loginDemo(username, password);
       if (!res.ok) return res;
       currentUser = res.user;
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: currentUser.username, ts: Date.now() }));
+      // Phiên đăng nhập: tích "Ghi nhớ đăng nhập" thì lưu bền (localStorage)
+      // để đóng tab/trình duyệt rồi mở lại vẫn còn đăng nhập; không tích thì
+      // chỉ lưu trong tab (sessionStorage) như trước. Xóa bản ghi ở kho còn
+      // lại để phiên cũ không tự khôi phục sai.
+      const store = remember ? localStorage : sessionStorage;
+      const other = remember ? sessionStorage : localStorage;
+      try { other.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
+      try { store.setItem(SESSION_KEY, JSON.stringify({ username: currentUser.username, ts: Date.now() })); } catch (e) { /* bỏ qua */ }
       return { ok: true, user: currentUser };
     } catch (e) {
       const code = e && e.code ? String(e.code) : "";
@@ -127,14 +145,29 @@ const Auth = (() => {
   }
   function logout() {
     currentUser = null;
-    sessionStorage.removeItem(SESSION_KEY);
+    // Đăng xuất là hết phiên ở cả 2 kho (kể cả phiên đã "Ghi nhớ" trước đó).
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
     if (DB.isFirebase() && typeof firebase !== "undefined") firebase.auth().signOut().catch(() => {});
   }
   function restoreSession() {
     try {
-      const raw = sessionStorage.getItem(SESSION_KEY);
+      // Phiên đã "Ghi nhớ" nằm ở localStorage (bền qua lần đóng tab), phiên
+      // thường nằm ở sessionStorage (chỉ trong tab). Ưu tiên kho bền trước.
+      const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
       if (!raw) return null;
       const s = JSON.parse(raw);
+      // Phiên đã lưu chỉ có giá trị khi Firebase vẫn còn đúng tài khoản đó
+      // đang đăng nhập (tránh khôi phục nhầm sang tài khoản khác).
+      if (DB.isFirebase() && typeof firebase !== "undefined" && firebase.auth) {
+        const fu = firebase.auth().currentUser;
+        const fuName = fu && fu.email ? fu.email.split("@")[0] : "";
+        if (fuName && fuName !== s.username) {
+          try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
+          try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
+          return null;
+        }
+      }
       const emp = DB.get().employees.find((e) => e.username === s.username);
       if (emp) { currentUser = emp; return emp; }
     } catch (e) { /* hết phiên */ }
