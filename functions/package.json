@@ -1,0 +1,1 @@
+{"dependencies":{"firebase-admin":"^14.5.1","firebase-functions":"^7.4.0"},"description":"Cloud Functions cho KOMATI: thông báo đẩy đơn hàng mới.","engines":{"node":"20"},"main":"index.js","name":"komati-functions","private":true}

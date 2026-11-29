@@ -3,7 +3,7 @@
  * khi mất mạng — để bản mới lên máy trong vòng vài chục giây, không còn bị
  * kẹt ở bản cũ như thời cache-first (bài học từ app chấm công + KOMATI v18).
  * QUAN TRỌNG: tăng số phiên bản CACHE sau MỖI lần deploy. */
-const CACHE = "komati-v43";
+const CACHE = "komati-v44";
 const ASSETS = [
   "./",
   "./index.html",
@@ -46,3 +46,18 @@ self.addEventListener("fetch", (e) => {
     }).catch(() => caches.match(e.request).then((hit) => hit || caches.match("./index.html")))
   );
 });
+
+/* ---- Thông báo đẩy đơn mới (FCM) ---- */
+// Service worker này vừa là SW của app vừa là SW nhận push: khi app đang
+// đóng, FCM đánh thức SW này để hiện thông báo lên màn hình khóa.
+// Đặt ở CUỐI file, trong try/catch: nếu CDN Firebase lỗi thì chỉ mất push,
+// app vẫn chạy bình thường (các handler ở trên đã đăng ký xong).
+try {
+  importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+  importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+  importScripts("./firebase-config.js");
+  if (typeof KOMATI_FIREBASE_CONFIG !== "undefined" && KOMATI_FIREBASE_CONFIG.apiKey) {
+    firebase.initializeApp(KOMATI_FIREBASE_CONFIG);
+    firebase.messaging();
+  }
+} catch (e) { /* trình duyệt không hỗ trợ push thì app vẫn chạy bình thường */ }

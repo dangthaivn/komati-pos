@@ -11,7 +11,7 @@
  * 8. Deploy lại app. Từ lúc này dữ liệu sẽ lưu trên Firestore thay vì localStorage.
  * CHƯA CÓ CẤU HÌNH: app vẫn chạy đầy đủ ở chế độ demo (dữ liệu lưu trên máy đang dùng).
  */
-window.KOMATI_FIREBASE_CONFIG = {
+var KOMATI_FIREBASE_CONFIG = {
   apiKey: "AIzaSyAr3WmHI5FCaqo6zwV9eOZfh1QhyrZtFLk",
   authDomain: "komati-31dc0.firebaseapp.com",
   projectId: "komati-31dc0",
@@ -19,3 +19,8 @@ window.KOMATI_FIREBASE_CONFIG = {
   messagingSenderId: "689398001004",
   appId: "1:689398001004:web:f17a15dfd580c4294d1749",
 };
+// Khóa VAPID công khai cho Web Push (Firebase Console → Project settings →
+// Cloud Messaging → Web Push certificates). Khóa này là công khai, để trong
+// code như apiKey ở trên. LƯU Ý: file này còn được service worker nạp qua
+// importScripts nên phải dùng var (không dùng window.) để chạy được cả 2 nơi.
+var FCM_VAPID_KEY = "BF0CTHAwLKexdsoO1C5QK7jl9hlJ1QRt_Zo2MpwKZJENa86PR3WkutuCB-lJ3oQlDPYL_xmBzUcHivDFAvGDWrc";

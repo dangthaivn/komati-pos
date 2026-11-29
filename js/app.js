@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v43";
+const APP_VERSION = "v44";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -43,11 +43,11 @@ function openModal(html, wide = false) {
 function closeModal() { $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
-function confirmBox(title, text, okLabel = "Xóa") {
+function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
   return new Promise((resolve) => {
     const card = openModal(`<h3>${esc(title)}</h3><p style="color:#475569;line-height:1.5">${esc(text)}</p>
       <div class="modal-actions"><button class="btn btn-outline" id="cfCancel" type="button">Hủy</button>
-      <button class="btn btn-danger" id="cfOk" type="button">${esc(okLabel)}</button></div>`);
+      <button class="btn ${esc(okClass)}" id="cfOk" type="button">${esc(okLabel)}</button></div>`);
     $("#cfCancel", card).onclick = () => { closeModal(); resolve(false); };
     $("#cfOk", card).onclick = () => { closeModal(); resolve(true); };
   });
@@ -129,6 +129,61 @@ function enterApp() {
   applyPermissions();
   showView("dashboard");
   checkExpiry();
+  // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng.
+  if (window.location.hash === "#orders") {
+    showView("orders");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+  initPushNotifications();
+}
+
+// ---- Thông báo đẩy đơn hàng mới (FCM) ----
+// Chỉ đăng ký cho tài khoản Quản trị: khi nhân viên bán 1 đơn trên máy tính,
+// Cloud Function gửi thông báo về máy Sếp (màn hình khóa + màn hình chính).
+// Cần: khóa VAPID trong firebase-config.js + gói Blaze + function đã deploy.
+// Chạy sau đăng nhập; mọi lỗi đều nuốt để app không bao giờ hỏng vì push.
+async function initPushNotifications() {
+  try {
+    const me = Auth.me();
+    if (!me || me.role !== "Quản trị") return;
+    if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
+    if (typeof firebase === "undefined" || !firebase.messaging) return;
+    if (!window.FCM_VAPID_KEY || window.FCM_VAPID_KEY.indexOf("CHƯA CÓ") === 0) return;
+    if (!DB.isFirebase()) return;
+    if (Notification.permission === "denied") return;
+    if (Notification.permission === "default") {
+      if (localStorage.getItem("komati_push_declined")) return;
+      const ok = await confirmBox(
+        "Bật thông báo đơn hàng mới?",
+        "Khi nhân viên bán 1 đơn trên máy tính, điện thoại của Sếp sẽ báo lên màn hình khóa.",
+        "Bật thông báo",
+        "btn-primary"
+      );
+      if (!ok) { localStorage.setItem("komati_push_declined", "1"); return; }
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") return;
+    }
+    const messaging = firebase.messaging();
+    const reg = await navigator.serviceWorker.ready;
+    const token = await messaging.getToken({ vapidKey: window.FCM_VAPID_KEY, serviceWorkerRegistration: reg });
+    if (!token) return;
+    // Lưu token để Cloud Function biết gửi thông báo về máy nào.
+    await DB.put("pushTokens", {
+      id: token, token, username: me.username, role: me.role,
+      platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "",
+      updatedAt: new Date().toISOString(),
+    });
+    // App đang mở: đơn mới tới thì hiện thông báo trong app + tải lại danh sách.
+    messaging.onMessage(async (payload) => {
+      const n = payload.notification || {};
+      notify(`${n.title || "Đơn hàng mới"}${n.body ? "\n" + n.body : ""}`);
+      try {
+        await DB.reload();
+        if (currentView === "orders") renderOrders();
+        else if (currentView === "dashboard") renderDashboard();
+      } catch (e) { /* dữ liệu cũ vẫn hiện, Sếp bấm Làm mới là được */ }
+    });
+  } catch (e) { console.warn("Không bật được thông báo đẩy:", e); }
 }
 $("#logoutBtn").addEventListener("click", () => { Auth.logout(); location.reload(); });
 function applyPermissions() {

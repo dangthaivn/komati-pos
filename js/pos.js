@@ -552,7 +552,7 @@ async function saveOrder(printAfter) {
       return base;
     }),
     discountValue: t.disc, shipping: t.ship, payment, paid,
-    status: "completed", createdBy: Auth.me().username,
+    status: "completed", createdBy: Auth.me().username, createdByRole: Auth.me().role,
   };
   // Trừ kho + cập nhật công nợ / tổng mua (trừ theo lô hết hạn trước).
   // Giỏ combo: giỏ không có tồn riêng — trừ kho từng thành phần đã chọn.
