@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v65";
+const APP_VERSION = "v66";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -113,6 +113,8 @@ $("#loginForm").addEventListener("submit", async (e) => {
   try {
     const res = await Auth.login(u, p, $("#loginRemember").checked);
     if (!res.ok) { err.textContent = res.error; err.hidden = false; return; }
+    // Đăng nhập mới: thông báo HSD hiện lại nếu vẫn còn cảnh báo cần lưu ý.
+    clearNotifSeen();
     Auth.setRememberedUser(u.trim(), $("#loginRemember").checked);
     err.hidden = true;
     enterApp();
@@ -402,12 +404,16 @@ function renderDashboard() {
   const maxC = Math.max(1, ...(topC.map((x) => x[1])));
   renderHbar("#topCustomers", topC, maxC, "hbar-amber");
 
-  // Hoạt động gần đây
-  $("#activityFeed").innerHTML = db.activity.slice(0, 12).map((a) =>
+  // Hoạt động gần đây: xếp mới nhất trước rồi mới lấy 12 mục đầu (dự phòng
+  // cho trường hợp thứ tự trong bộ nhớ bị xáo — xem ghi chú ở db.js).
+  const sortedActivity = [...db.activity].sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+  $("#activityFeed").innerHTML = sortedActivity.slice(0, 12).map((a) =>
     `<div class="activity-item"><span class="ico">${a.icon}</span><div><div>${esc(a.text)}</div>
     <div class="time">${new Date(a.time).toLocaleString("vi-VN")}</div></div>
     ${a.amount != null ? `<span class="amt">${fmt(a.amount)}đ</span>` : ""}</div>`).join("")
     || `<p class="muted">Chưa có hoạt động nào.</p>`;
+  // Số trên chuông theo cảnh báo HSD hiện tại (tồn kho đổi thì số đổi theo).
+  updateNotifBadge();
 }
 $("#periodSelect").addEventListener("change", (e) => {
   $("#periodDate").hidden = e.target.value !== "custom";
@@ -433,8 +439,7 @@ function expiringProducts() {
 }
 function checkExpiry() {
   const list = expiringProducts();
-  const bell = $("#expiryCount");
-  bell.hidden = !list.length; bell.textContent = list.length;
+  updateNotifBadge();
   const box = $("#expiryAlert");
   if (list.length) {
     // Báo cả 2 nhóm: đã hết hạn trước, sắp hết hạn sau.
@@ -452,7 +457,65 @@ function checkExpiry() {
       (soon.length ? `. Vui lòng thanh lý trước hạn.` : `. Vui lòng kiểm tra và xử lý sớm.`);
   } else box.hidden = true;
 }
-$("#expiryBell").addEventListener("click", () => { showView("products"); });
+// ---- Bảng thông báo khi bấm chuông (v66) ----
+// Thông báo = cảnh báo HSD (quá hạn + sắp hết hạn ≤ 30 ngày), giống số trên
+// chuông. Đã xem trong phiên đăng nhập này thì hết chấm xanh + tắt số trên
+// chuông; đăng nhập mới (gõ mật khẩu) thì hiện lại nếu vẫn còn cảnh báo.
+// Trạng thái đã xem lưu ở sessionStorage nên tải lại trang trong cùng phiên
+// không làm thông báo hiện lại, còn đóng tab / đăng xuất rồi đăng nhập lại
+// thì hiện lại.
+const NOTIF_SEEN_KEY = "komati_notif_seen";
+let notifSeen = new Set();
+try { (JSON.parse(sessionStorage.getItem(NOTIF_SEEN_KEY) || "[]")).forEach((k) => notifSeen.add(k)); } catch (e) {}
+function notifKey(p) { return `exp:${p.id}:${p.expiryDate}`; }
+function saveNotifSeen() { try { sessionStorage.setItem(NOTIF_SEEN_KEY, JSON.stringify([...notifSeen])); } catch (e) {} }
+function clearNotifSeen() { notifSeen = new Set(); try { sessionStorage.removeItem(NOTIF_SEEN_KEY); } catch (e) {} }
+function unreadNotifs(list) { return list.filter((p) => !notifSeen.has(notifKey(p))); }
+function updateNotifBadge() {
+  const bell = $("#expiryCount");
+  const n = unreadNotifs(expiringProducts()).length;
+  bell.hidden = !n; bell.textContent = n;
+}
+function renderNotifPanel() {
+  const list = expiringProducts();
+  const unread = unreadNotifs(list);
+  $("#notifList").innerHTML = list.length ? list.map((p) => {
+    const isExp = p.daysLeft < 0;
+    const sub = isExp
+      ? `ĐÃ HẾT HẠN ngày ${dLabel(p.expiryDate)}`
+      : (p.daysLeft === 0 ? `HSD ${dLabel(p.expiryDate)} · hết hạn hôm nay` : `HSD ${dLabel(p.expiryDate)} · còn ${p.daysLeft} ngày`);
+    return `<div class="notif-item" data-pid="${p.id}"><span class="notif-ico">🔔</span>
+      <div class="notif-body"><div class="notif-title">${esc(p.name)} còn ${p.stock} ${esc(p.unit)}</div>
+      <div class="notif-sub${isExp ? " expired" : ""}">${sub}</div></div>
+      ${notifSeen.has(notifKey(p)) ? "" : `<span class="notif-dot"></span>`}</div>`;
+  }).join("") : `<div class="notif-empty">Không có thông báo nào.</div>`;
+  $("#notifTabDot").hidden = !unread.length;
+}
+function toggleNotifPanel(show) {
+  const panel = $("#notifPanel");
+  const willShow = typeof show === "boolean" ? show : panel.hidden;
+  if (willShow) {
+    renderNotifPanel();
+    panel.hidden = false;
+    // Mở ra xem là đã xem: hết chấm xanh + tắt số trên chuông trong phiên này.
+    expiringProducts().forEach((p) => notifSeen.add(notifKey(p)));
+    saveNotifSeen();
+    updateNotifBadge();
+  } else panel.hidden = true;
+}
+$("#expiryBell").addEventListener("click", (e) => { e.stopPropagation(); toggleNotifPanel(); });
+$("#notifPanel").addEventListener("click", (e) => {
+  const item = e.target.closest(".notif-item");
+  if (!item) return;
+  const p = DB.get().products.find((x) => x.id === item.dataset.pid);
+  toggleNotifPanel(false);
+  showView("products");
+  if (p) { $("#productSearch").value = p.name; prodPage = 1; renderProducts(); }
+});
+document.addEventListener("click", (e) => {
+  const panel = $("#notifPanel");
+  if (!panel.hidden && !e.target.closest("#notifPanel") && !e.target.closest("#expiryBell")) toggleNotifPanel(false);
+});
 
 /* ---------- HÀNG HÓA ---------- */
 let productSel = new Set();

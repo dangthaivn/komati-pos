@@ -194,6 +194,11 @@ const DB = (() => {
     }
     data.products.forEach(ensureLots);
     await backfillActivity(data);
+    // Firestore trả collection về không theo thứ tự: xếp nhật ký mới nhất
+    // trước để "Hoạt động gần đây" luôn hiện hoạt động mới nhất (kể cả
+    // nhập hàng mới). Không xếp thì slice(0,12) ở Tổng quan lấy 12 mục
+    // ngẫu nhiên — toàn hoạt động cũ từ mấy ngày trước.
+    if (Array.isArray(data.activity)) data.activity.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
     return data;
   }
   async function saveToFirestore(coll, item) {
