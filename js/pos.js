@@ -182,10 +182,10 @@ function lotQtyHTML(it, i) {
   const step = compQtyStep(it.unit).step;
   return `<div class="lot-qtys">${lots.map((l) => {
     const al = lotQtyAllocated(it, l.id);
-    return `<div class="lot-qty-row"><span>${esc(l.code)} · HSD ${fmtHSD(l.expiryDate)} · Còn ${fmtQty(lotQtyAvail(p, it, l.id))} ${esc(it.unit)}</span>
-      <span class="qty-group qty-group-sm">
+    return `<div class="lot-qty-row"><span class="lot-qty-info"><span class="lot-qty-name">${esc(l.code)} · HSD ${fmtHSD(l.expiryDate)}</span><span class="lot-qty-left">Còn ${fmtQty(lotQtyAvail(p, it, l.id))} ${esc(it.unit)}</span></span>
+      <span class="qty-group">
         <button class="qty-btn" data-lotdec="${i}:${l.id}" type="button">−</button>
-        <input class="qty-input qty-input-sm" data-lotqty="${i}:${l.id}" type="number" min="0" step="${step}" value="${fmtQty(al)}">
+        <input class="qty-input" data-lotqty="${i}:${l.id}" type="number" min="0" step="${step}" value="${fmtQty(al)}">
         <button class="qty-btn" data-lotinc="${i}:${l.id}" type="button">+</button>
       </span></div>`;
   }).join("")}</div>`;
