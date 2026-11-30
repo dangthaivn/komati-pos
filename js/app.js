@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v48";
+const APP_VERSION = "v49";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -815,6 +815,143 @@ function openStockIn(p) {
     closeModal(); renderProducts();
   };
 }
+
+/* ---------- Phiếu nhập hàng nhiều mặt hàng (v49) ---------- */
+// Tìm mặt hàng để thêm vào phiếu nhập: khớp mã hoặc tên, bỏ hàng Combo
+// (Combo không có tồn kho riêng), tối đa 8 kết quả.
+function siSearchProducts(list, q) {
+  const needle = String(q || "").trim().toLowerCase();
+  if (!needle) return [];
+  return list.filter((p) => !p.isBundle &&
+    (String(p.name || "").toLowerCase().includes(needle) ||
+     String(p.code || "").toLowerCase().includes(needle))).slice(0, 8);
+}
+// Tổng tiền phiếu nhập = Σ số lượng × giá nhập từng dòng.
+function siVoucherTotals(lines) {
+  return lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0);
+}
+function openStockInVoucher() {
+  const db = DB.get();
+  const lines = []; // {productId, qty, cost}
+  const card = openModal(`<h3>📥 Nhập hàng — Phiếu nhập mới</h3>
+    <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="width:100%">
+    <div id="siResults"></div>
+    <div style="margin-top:12px">
+      <div id="siEmpty" class="muted" style="text-align:center;padding:18px;border:1px dashed var(--line);border-radius:10px">Chưa có mặt hàng nào — tìm ở trên rồi bấm vào mặt hàng để thêm vào phiếu.</div>
+      <div id="siList"></div>
+    </div>
+    <label style="margin-top:12px">Ghi chú<input id="siNote" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
+    <div class="modal-actions" style="align-items:center">
+      <span id="siTotals" class="muted" style="margin-right:auto">0 mặt hàng · Tổng tiền: 0đ</span>
+      <button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
+      <button type="button" class="btn btn-primary" id="siSave">Lưu phiếu nhập</button>
+    </div>`, "xl");
+  const searchEl = $("#siSearch", card);
+  const resultsEl = $("#siResults", card);
+  const listEl = $("#siList", card);
+  const emptyEl = $("#siEmpty", card);
+  const totalsEl = $("#siTotals", card);
+  function findProduct(id) { return DB.get().products.find((p) => p.id === id); }
+  function renderTotals() {
+    totalsEl.textContent = `${lines.length} mặt hàng · Tổng tiền: ${fmt(siVoucherTotals(lines))}đ`;
+    listEl.querySelectorAll(".si-row").forEach((row) => {
+      const l = lines.find((x) => x.productId === row.dataset.id);
+      if (!l) return;
+      const amt = row.querySelector(".si-amt");
+      if (amt) amt.textContent = fmt((Number(l.qty) || 0) * (Number(l.cost) || 0)) + "đ";
+    });
+  }
+  function renderList() {
+    emptyEl.style.display = lines.length ? "none" : "";
+    listEl.innerHTML = lines.map((l) => {
+      const p = findProduct(l.productId);
+      if (!p) return "";
+      return `<div class="si-row" data-id="${p.id}">
+        <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
+        <label>Số lượng<input type="number" class="si-qty" min="0.01" step="0.01" value="${l.qty}"></label>
+        <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
+        <span class="si-amt num">${fmt(l.qty * l.cost)}đ</span>
+        <button type="button" class="link-btn si-del" style="color:var(--red)" title="Bỏ khỏi phiếu">✕</button>
+      </div>`;
+    }).join("");
+    renderTotals();
+  }
+  function addLine(p) {
+    const existing = lines.find((l) => l.productId === p.id);
+    if (existing) {
+      notify(`${p.name} đã có trong phiếu rồi.`);
+      const row = listEl.querySelector(`.si-row[data-id="${p.id}"] .si-qty`);
+      if (row) row.focus();
+      return;
+    }
+    lines.push({ productId: p.id, qty: 1, cost: p.costPrice || 0 });
+    renderList();
+    searchEl.value = "";
+    resultsEl.innerHTML = "";
+    searchEl.focus();
+  }
+  searchEl.addEventListener("input", () => {
+    const hits = siSearchProducts(DB.get().products, searchEl.value);
+    resultsEl.innerHTML = hits.map((p) => `<button type="button" class="si-result" data-id="${p.id}">
+      <span><b>${esc(p.name)}</b> <span class="muted">${esc(p.code)} · ${esc(p.unit)}</span></span>
+      <span class="muted">Tồn ${fmt(p.stock || 0)} · Giá vốn ${fmt(p.costPrice || 0)}đ</span>
+    </button>`).join("");
+  });
+  resultsEl.addEventListener("click", (e) => {
+    const b = e.target.closest(".si-result");
+    if (!b) return;
+    const p = findProduct(b.dataset.id);
+    if (p) addLine(p);
+  });
+  listEl.addEventListener("input", (e) => {
+    const row = e.target.closest(".si-row");
+    if (!row) return;
+    const l = lines.find((x) => x.productId === row.dataset.id);
+    if (!l) return;
+    if (e.target.classList.contains("si-qty")) l.qty = parseFloat(e.target.value) || 0;
+    if (e.target.classList.contains("si-cost")) {
+      fmtMoneyField(e.target);
+      l.cost = readMoneyField(e.target);
+    }
+    renderTotals();
+  });
+  listEl.addEventListener("click", (e) => {
+    const del = e.target.closest(".si-del");
+    if (!del) return;
+    const row = del.closest(".si-row");
+    const i = lines.findIndex((x) => x.productId === row.dataset.id);
+    if (i >= 0) lines.splice(i, 1);
+    renderList();
+  });
+  $("#siCancel", card).onclick = () => closeModal();
+  $("#siSave", card).onclick = async () => {
+    if (!lines.length) { notify("Chưa có mặt hàng nào trong phiếu."); return; }
+    for (const l of lines) {
+      const p = findProduct(l.productId);
+      if (!p) continue;
+      if (!(Number(l.qty) > 0)) { notify(`Nhập số lượng lớn hơn 0 cho ${p.name}.`); return; }
+      if (Number(l.cost) < 0) { notify(`Giá nhập của ${p.name} không được âm.`); return; }
+    }
+    const total = siVoucherTotals(lines);
+    const code = "PN" + Date.now().toString().slice(-6);
+    const note = $("#siNote", card).value.trim();
+    for (const l of lines) {
+      const p = findProduct(l.productId);
+      if (!p) continue;
+      p.stock = (p.stock || 0) + l.qty;
+      await DB.put("products", p);
+      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, qty: l.qty, cost: l.cost, date: todayStr(), time: new Date().toISOString(), note });
+    }
+    // 1 phiếu nhập = 1 phiếu chi "Mua hàng" duy nhất trong Sổ quỹ (như nút
+    // Nhập hàng từng món vẫn làm, nhưng gom tổng tiền của cả phiếu).
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Mua hàng", amount: total, person: "Nhà cung cấp", note: `Nhập hàng theo phiếu ${code} (${lines.length} mặt hàng)${note ? " — " + note : ""}` });
+    DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
+    closeModal(); renderProducts();
+    notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ`);
+  };
+  searchEl.focus();
+}
+$("#stockInVoucherBtn").addEventListener("click", () => openStockInVoucher());
 
 /* ---------- Import / Xuất file hàng hóa ---------- */
 function downloadBlob(blob, filename) {
