@@ -209,7 +209,12 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 /* ---------- Modal ---------- */
 .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .modal[hidden] { display: none; }
-.modal-card { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+.modal-card { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Khóa cuộn trang sau lưng khi modal mở (điện thoại): vuốt chỉ cuộn nội
+   dung trong modal-card, không kéo màn hình chính phía sau; chặn cuộn
+   lan từ modal sang trang khi đã tới đầu/cuối modal. */
+body.modal-open { overflow: hidden; }
+.modal, .modal-card { overscroll-behavior: contain; }
 .modal-card.wide { max-width: 720px; }
 .modal-card.xl { max-width: 1080px; }
 .modal-card h3 { margin: 0 0 6px; font-size: 18px; }
