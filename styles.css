@@ -405,12 +405,12 @@ select.mini-input { width: auto; }
 /* Phiếu nhập hàng nhiều mặt hàng (v49) */
 .si-result { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; margin-top: 4px; font-size: 14px; }
 .si-result:hover { background: #eff6ff; border-color: var(--blue); }
-.si-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 140px 110px 28px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.si-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 130px 140px 100px 28px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .si-row .si-name { min-width: 0; }
 .si-row label { font-size: 12px; color: var(--muted); display: block; }
-.si-row .si-qty, .si-row .si-cost { width: 100%; margin-top: 2px; }
+.si-row .si-qty, .si-row .si-cost, .si-row .si-expiry { width: 100%; margin-top: 2px; }
 .si-row .si-amt { text-align: right; white-space: nowrap; }
 @media (max-width: 720px) {
-  .si-row { grid-template-columns: minmax(0, 1fr) 84px 110px 84px 24px; gap: 6px; }
+  .si-row { grid-template-columns: minmax(0, 1fr) 84px 110px; gap: 6px; }
   .si-result { flex-direction: column; gap: 2px; }
 }

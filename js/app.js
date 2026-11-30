@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v49";
+const APP_VERSION = "v50";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -796,8 +796,9 @@ function openStockIn(p) {
     <form id="stockInForm">
       <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0.01" step="0.01" required></label>
       <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="number" min="0" value="${p.costPrice}"></label>
+      <label>Hạn sử dụng<input name="expiry" type="date"></label>
       <label>Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
-      <p class="muted">Nhập hàng sẽ tăng tồn kho và ghi 1 phiếu chi mua hàng vào Sổ quỹ.</p>
+      <p class="muted">Chỉ tăng tồn kho và ghi nhận giá nhập, hạn sử dụng — không ghi phiếu chi vào Sổ quỹ.</p>
       <div class="modal-actions"><button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="submit" class="btn btn-primary">Nhập kho</button></div>
     </form>`);
@@ -806,14 +807,33 @@ function openStockIn(p) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const qty = parseFloat(fd.get("qty")), cost = moneyInput(fd.get("cost"));
-    p.stock = (p.stock || 0) + qty;
+    const expiry = fd.get("expiry") || null;
+    siApplyStockIn(p, qty, expiry);
     await DB.put("products", p);
-    const entry = { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Mua hàng", amount: qty * cost, person: "Nhà cung cấp", note: `Nhập ${qty} ${p.unit} ${p.name}${fd.get("note") ? " — " + fd.get("note") : ""}` };
-    await DB.put("cashEntries", entry);
-    await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty, cost, date: todayStr(), time: new Date().toISOString(), note: fd.get("note") || "" });
+    await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty, cost, expiryDate: expiry, date: todayStr(), time: new Date().toISOString(), note: fd.get("note") || "" });
     DB.logActivity(`Nhập kho ${qty} ${p.unit} ${p.name}`, qty * cost, "📥");
     closeModal(); renderProducts();
   };
+}
+
+// Nhập kho 1 dòng: tăng tồn; nếu có HSD thì ghi vào lô mới (hàng quản lý
+// theo lô) hoặc thẳng vào mặt hàng (hàng không có lô). Tồn kho và HSD của
+// mặt hàng có lô luôn được tính lại từ các lô qua DB.recalcStock.
+function siApplyStockIn(p, qty, expiryDate) {
+  if (Array.isArray(p.lots) && p.lots.length) {
+    if (expiryDate) {
+      p.lots.push({ id: DB.uid("lo"), code: "Lô " + (p.lots.length + 1), expiryDate, qty });
+    } else {
+      const open = p.lots.find((l) => !l.expiryDate);
+      if (open) open.qty = (parseFloat(open.qty) || 0) + qty;
+      else p.lots.push({ id: DB.uid("lo"), code: "Lô " + (p.lots.length + 1), expiryDate: null, qty });
+    }
+    DB.recalcStock(p);
+  } else {
+    p.stock = (p.stock || 0) + qty;
+    if (expiryDate) p.expiryDate = expiryDate;
+  }
+  return p;
 }
 
 /* ---------- Phiếu nhập hàng nhiều mặt hàng (v49) ---------- */
@@ -832,7 +852,7 @@ function siVoucherTotals(lines) {
 }
 function openStockInVoucher() {
   const db = DB.get();
-  const lines = []; // {productId, qty, cost}
+  const lines = []; // {productId, qty, cost, expiry}
   const card = openModal(`<h3>📥 Nhập hàng — Phiếu nhập mới</h3>
     <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="width:100%">
     <div id="siResults"></div>
@@ -870,6 +890,7 @@ function openStockInVoucher() {
         <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
         <label>Số lượng<input type="number" class="si-qty" min="0.01" step="0.01" value="${l.qty}"></label>
         <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
+        <label>Hạn sử dụng<input type="date" class="si-expiry" value="${l.expiry || ""}"></label>
         <span class="si-amt num">${fmt(l.qty * l.cost)}đ</span>
         <button type="button" class="link-btn si-del" style="color:var(--red)" title="Bỏ khỏi phiếu">✕</button>
       </div>`;
@@ -884,7 +905,7 @@ function openStockInVoucher() {
       if (row) row.focus();
       return;
     }
-    lines.push({ productId: p.id, qty: 1, cost: p.costPrice || 0 });
+    lines.push({ productId: p.id, qty: 1, cost: p.costPrice || 0, expiry: "" });
     renderList();
     searchEl.value = "";
     resultsEl.innerHTML = "";
@@ -913,6 +934,7 @@ function openStockInVoucher() {
       fmtMoneyField(e.target);
       l.cost = readMoneyField(e.target);
     }
+    if (e.target.classList.contains("si-expiry")) l.expiry = e.target.value || "";
     renderTotals();
   });
   listEl.addEventListener("click", (e) => {
@@ -938,13 +960,12 @@ function openStockInVoucher() {
     for (const l of lines) {
       const p = findProduct(l.productId);
       if (!p) continue;
-      p.stock = (p.stock || 0) + l.qty;
+      siApplyStockIn(p, l.qty, l.expiry || null);
       await DB.put("products", p);
-      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, qty: l.qty, cost: l.cost, date: todayStr(), time: new Date().toISOString(), note });
+      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, qty: l.qty, cost: l.cost, expiryDate: l.expiry || null, date: todayStr(), time: new Date().toISOString(), note });
     }
-    // 1 phiếu nhập = 1 phiếu chi "Mua hàng" duy nhất trong Sổ quỹ (như nút
-    // Nhập hàng từng món vẫn làm, nhưng gom tổng tiền của cả phiếu).
-    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Mua hàng", amount: total, person: "Nhà cung cấp", note: `Nhập hàng theo phiếu ${code} (${lines.length} mặt hàng)${note ? " — " + note : ""}` });
+    // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
+    // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
     DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
     closeModal(); renderProducts();
     notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ`);
