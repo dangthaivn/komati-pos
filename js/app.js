@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v46";
+const APP_VERSION = "v47";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -430,6 +430,11 @@ $("#expiryBell").addEventListener("click", () => { showView("products"); });
 
 /* ---------- HÀNG HÓA ---------- */
 let productSel = new Set();
+// Phân trang tab Hàng hóa (v47): như tab Khách hàng — chỉ vẽ 50 dòng/trang.
+let prodPage = 1;
+const PROD_PAGE_SIZE = 50;
+let prodPageIds = [];
+let prodTotalPages = 1;
 function filteredProducts() {
   const db = DB.get();
   const q = $("#productSearch").value.trim().toLowerCase();
@@ -447,7 +452,13 @@ function renderProducts() {
   const list = filteredProducts();
   $("#productCount").textContent = `${list.length} mặt hàng · Tổng tồn: ${fmt(list.reduce((s, p) => s + p.stock * p.costPrice, 0))}đ (theo giá vốn)`;
   const exp = expiringProducts();
-  $("#productTable").innerHTML = list.map((p) => {
+  // Chỉ vẽ 1 trang (50 dòng) như tab Khách hàng.
+  prodTotalPages = Math.max(1, Math.ceil(list.length / PROD_PAGE_SIZE));
+  if (prodPage > prodTotalPages) prodPage = prodTotalPages;
+  if (prodPage < 1) prodPage = 1;
+  const pageList = list.slice((prodPage - 1) * PROD_PAGE_SIZE, prodPage * PROD_PAGE_SIZE);
+  prodPageIds = pageList.map((p) => p.id);
+  $("#productTable").innerHTML = pageList.map((p) => {
     const cat = db.categories.find((c) => c.id === p.categoryId);
     const isExp = exp.find((e) => e.id === p.id);
     return `<tr>
@@ -466,6 +477,15 @@ function renderProducts() {
       </td></tr>`;
   }).join("") || `<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Chưa có hàng hóa nào khớp tìm kiếm.</td></tr>`;
   updateBulkBar("products", productSel, "mặt hàng");
+  // Thanh phân trang + trạng thái ô "chọn tất cả" theo trang đang xem.
+  const pager = $("#prodPager");
+  pager.hidden = !list.length;
+  pager.innerHTML = !list.length ? "" : `<button type="button" data-page="first" ${prodPage <= 1 ? "disabled" : ""}>« Đầu</button>
+    <button type="button" data-page="prev" ${prodPage <= 1 ? "disabled" : ""}>‹ Trước</button>
+    <span class="pager-info">Trang ${prodPage} / ${prodTotalPages} · ${fmt(list.length)} mặt hàng</span>
+    <button type="button" data-page="next" ${prodPage >= prodTotalPages ? "disabled" : ""}>Sau ›</button>
+    <button type="button" data-page="last" ${prodPage >= prodTotalPages ? "disabled" : ""}>Cuối »</button>`;
+  $("#checkAllProducts").checked = pageList.length > 0 && pageList.every((p) => productSel.has(p.id));
 }
 function updateBulkBar(kind, set, label) {
   const bar = $("#bulkBar" + kind[0].toUpperCase() + kind.slice(1));
@@ -474,20 +494,34 @@ function updateBulkBar(kind, set, label) {
   bar.hidden = set.size === 0;
   if (txt) txt.textContent = `Đã chọn ${set.size} ${label}`;
 }
-$("#productSearch").addEventListener("input", () => renderProducts());
+$("#productSearch").addEventListener("input", () => { prodPage = 1; renderProducts(); });
+$("#prodPager").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-page]");
+  if (!b || b.disabled) return;
+  if (b.dataset.page === "first") prodPage = 1;
+  if (b.dataset.page === "prev") prodPage = Math.max(1, prodPage - 1);
+  if (b.dataset.page === "next") prodPage = Math.min(prodTotalPages, prodPage + 1);
+  if (b.dataset.page === "last") prodPage = prodTotalPages;
+  renderProducts();
+});
 // Quét mã vạch ở ô tìm kiếm Hàng hóa: quét xong điền mã vào ô tìm kiếm và lọc
 // ra mặt hàng đó (không thêm vào hóa đơn như ở tab Bán hàng).
 function handleProductScannedCode(code) {
   $("#productSearch").value = code;
+  prodPage = 1;
   renderProducts();
   const found = DB.get().products.some((p) => p.code.toLowerCase() === String(code).toLowerCase());
   if (!found) notify(`Không tìm thấy mặt hàng có mã ${code}. Kiểm tra lại Mã hàng của sản phẩm.`);
 }
 $("#productScanBtn").addEventListener("click", () => openScanModal(handleProductScannedCode, "Đưa mã vạch trên bao bì vào khung hình, app sẽ tìm mặt hàng có mã đó."));
-$("#productCategoryFilter").addEventListener("change", () => renderProducts());
+$("#productCategoryFilter").addEventListener("change", () => { prodPage = 1; renderProducts(); });
 $("#productTable").addEventListener("click", async (e) => {
   const cb = e.target.closest(".row-check");
-  if (cb) { cb.checked ? productSel.add(cb.dataset.id) : productSel.delete(cb.dataset.id); updateBulkBar("products", productSel, "mặt hàng"); return; }
+  if (cb) {
+    cb.checked ? productSel.add(cb.dataset.id) : productSel.delete(cb.dataset.id);
+    $("#checkAllProducts").checked = prodPageIds.length > 0 && prodPageIds.every((id) => productSel.has(id));
+    updateBulkBar("products", productSel, "mặt hàng"); return;
+  }
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
   const p = DB.get().products.find((x) => x.id === btn.dataset.id);
@@ -503,7 +537,9 @@ $("#productTable").addEventListener("click", async (e) => {
   }
 });
 $("#checkAllProducts").addEventListener("change", (e) => {
-  productSel = new Set(e.target.checked ? filteredProducts().map((p) => p.id) : []);
+  // Chỉ chọn/bỏ chọn trang đang xem (trước đây chọn hết cả danh sách đã lọc).
+  if (e.target.checked) prodPageIds.forEach((id) => productSel.add(id));
+  else prodPageIds.forEach((id) => productSel.delete(id));
   renderProducts();
 });
 $("#bulkDeleteProducts").addEventListener("click", async () => {
