@@ -89,8 +89,13 @@ h3 { font-size: 16px; margin: 0; }
    đẩy tràn ngang khỏi thẻ (định dạng ngày tiếng Việt dài nên nội dung
    tối thiểu của ô date rộng hơn cột). v73 thêm max-width: 100% + width:
    100% + box-sizing: border-box — kể cả khi iOS vẫn giữ chiều rộng tối
-   thiểu nội tại của ô date thì max-width cũng khóa hộp đúng bằng ô chứa. */
-.modal-card input[type=date] { height: 40px; min-height: 40px; line-height: 40px; padding-top: 0; padding-bottom: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+   thiểu nội tại của ô date thì max-width cũng khóa hộp đúng bằng ô chứa.
+   v74 thêm -webkit-appearance: none + appearance: none: iOS giữ chiều
+   rộng tối thiểu nội tại của ô date vì nó vẽ ô date bằng điều khiển gốc
+   (nội dung ngày dài hơn hộp ~24px, đo được scrollW 290 so với 266 của
+   ô text); bỏ giao diện gốc thì ô date thành hộp thường, rộng tuân theo
+   CSS. Ô vẫn là type=date nên chạm vào vẫn mở bảng chọn ngày của iOS. */
+.modal-card input[type=date] { height: 40px; min-height: 40px; line-height: 40px; padding-top: 0; padding-bottom: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
 /* Track grid 1fr có giá trị tối thiểu tự động bằng nội dung rộng nhất
    trong ô — ô date làm track phình ra và tràn khỏi thẻ trên điện thoại.
    Cho các ô trong form-row của modal co lại đúng cột. */
