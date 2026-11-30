@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v63";
+const APP_VERSION = "v64";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -416,6 +416,13 @@ $("#periodSelect").addEventListener("change", (e) => {
 $("#periodDate").addEventListener("change", () => renderDashboard());
 
 /* ---------- Cảnh báo hạn sử dụng ---------- */
+// Nhãn hạn sử dụng: quá hạn thì báo ĐÃ HẾT HẠN (không hiện số âm), hết
+// hạn hôm nay thì báo rõ, còn lại đếm lùi theo ngày hiện tại.
+function expiryLabel(daysLeft) {
+  if (daysLeft < 0) return "ĐÃ HẾT HẠN";
+  if (daysLeft === 0) return "hết hạn hôm nay";
+  return `còn ${daysLeft} ngày`;
+}
 function expiringProducts() {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   return DB.get().products.filter((p) => {
@@ -430,10 +437,19 @@ function checkExpiry() {
   bell.hidden = !list.length; bell.textContent = list.length;
   const box = $("#expiryAlert");
   if (list.length) {
+    // Báo cả 2 nhóm: đã hết hạn trước, sắp hết hạn sau.
+    const expired = list.filter((p) => p.daysLeft < 0);
+    const soon = list.filter((p) => p.daysLeft >= 0);
+    const title = expired.length && soon.length
+      ? `${expired.length} mặt hàng ĐÃ HẾT HẠN · ${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`
+      : expired.length
+        ? `${expired.length} mặt hàng ĐÃ HẾT HẠN`
+        : `${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`;
+    const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${p.stock} ${esc(p.unit)})`;
     box.hidden = false;
-    box.innerHTML = `⚠️ <b>${list.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày):</b> ` +
-      list.map((p) => `${esc(p.name)} — còn ${p.daysLeft} ngày (tồn ${p.stock} ${esc(p.unit)})`).join("; ") +
-      `. Vui lòng thanh lý trước hạn.`;
+    box.innerHTML = `⚠️ <b>${title}:</b> ` +
+      [...expired, ...soon].map(item).join("; ") +
+      (soon.length ? `. Vui lòng thanh lý trước hạn.` : `. Vui lòng kiểm tra và xử lý sớm.`);
   } else box.hidden = true;
 }
 $("#expiryBell").addEventListener("click", () => { showView("products"); });
@@ -481,7 +497,7 @@ function renderProducts() {
       <td>${esc(cat ? cat.name : "")}</td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
       <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${p.stock} ${esc(p.unit)}`}</td>
-      <td>${p.expiryDate ? `<span class="badge ${isExp ? "badge-amber" : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · còn " + isExp.daysLeft + " ngày" : ""}</span>` : `<span class="muted">—</span>`}</td>
+      <td>${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
       <td style="white-space:nowrap">
         ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng</button>`}
         <button class="link-btn" data-act="edit" data-id="${p.id}" type="button">Sửa</button>
