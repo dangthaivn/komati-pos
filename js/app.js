@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v57";
+const APP_VERSION = "v58";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -902,6 +902,18 @@ function siSearchProducts(list, q) {
 function siVoucherTotals(lines) {
   return lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0);
 }
+// Kiểm tra 1 dòng phiếu trước khi lưu: trả về thông báo lỗi hoặc "".
+function siValidateLine(p, l) {
+  if (!String(l.unit || "").trim()) return `Nhập đơn vị cho ${p.name}.`;
+  if (!(Number(l.qty) > 0)) return `Nhập số lượng lớn hơn 0 cho ${p.name}.`;
+  if (Number(l.cost) < 0) return `Giá nhập của ${p.name} không được âm.`;
+  if (l.hasHSD) {
+    if (!l.lotId) return `Chọn lô cho ${p.name} (hoặc chọn Thêm lô mới).`;
+    if (l.lotId === "__new__" && !l.expiry) return `Chọn hạn sử dụng cho lô mới của ${p.name}.`;
+  }
+  return "";
+}
+
 function openStockInVoucher() {
   const db = DB.get();
   const lines = []; // {productId, unit, qty, cost, expiry}
@@ -948,6 +960,9 @@ function openStockInVoucher() {
     listEl.innerHTML = lines.map((l) => {
       const p = findProduct(l.productId);
       if (!p) return "";
+      // Lô đã có của mặt hàng: chỉ lô có HSD mới chọn được ở đây (lô
+      // không HSD thuộc về đường nhập thường khi chưa tích "Hàng có HSD").
+      const hsdLots = (p.lots || []).filter((x) => x.expiryDate);
       return `<div class="si-row" data-id="${p.id}">
         <div class="si-main">
           <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
@@ -959,8 +974,13 @@ function openStockInVoucher() {
         </div>
         <div class="si-lotrow ${l.hasHSD ? "" : "off"}">
           <label class="si-hsd-check"><input type="checkbox" class="si-has-hsd" ${l.hasHSD ? "checked" : ""}> Hàng có HSD</label>
-          <label>Lô<input type="text" class="si-lot" placeholder="VD: Lô 1" value="${esc(l.lot || "")}" ${l.hasHSD ? "" : "disabled"}></label>
-          <label>Hạn sử dụng<input type="date" class="si-expiry" value="${l.expiry || ""}" ${l.hasHSD ? "" : "disabled"}></label>
+          <label class="si-lot-label">Lô<select class="si-lot-sel" ${l.hasHSD ? "" : "disabled"}>
+            <option value="">— Chọn lô —</option>
+            ${hsdLots.map((lot) => `<option value="${lot.id}" ${lot.id === l.lotId ? "selected" : ""}>${esc(lot.code)} · HSD ${fmtHSD(lot.expiryDate)} · Còn ${fmtQty(lot.qty)} ${esc(p.unit)}</option>`).join("")}
+            <option value="__new__" ${l.lotId === "__new__" ? "selected" : ""}>＋ Thêm lô mới</option>
+          </select></label>
+          ${l.lotId === "__new__" ? `<label>Tên lô mới<input type="text" class="si-lot-new" placeholder="VD: Lô 3" value="${esc(l.lot || "")}"></label>
+          <label>Hạn sử dụng<input type="date" class="si-expiry" value="${l.expiry || ""}"></label>` : (l.lotId ? `<span class="muted">HSD ${fmtHSD(l.expiry)}</span>` : "")}
         </div>
       </div>`;
     }).join("");
@@ -976,7 +996,7 @@ function openStockInVoucher() {
     }
     // Mặt hàng mới chọn lên ĐẦU danh sách để nhập số lượng ngay,
     // khỏi phải lướt xuống dưới tìm.
-    lines.unshift({ productId: p.id, unit: p.unit || "", qty: 1, cost: p.costPrice || 0, expiry: "", lot: "", hasHSD: false });
+    lines.unshift({ productId: p.id, unit: p.unit || "", qty: 1, cost: p.costPrice || 0, expiry: "", lot: "", lotId: "", hasHSD: false });
     renderList();
     searchEl.value = "";
     resultsEl.innerHTML = "";
@@ -1011,26 +1031,35 @@ function openStockInVoucher() {
       fmtMoneyField(e.target);
       l.cost = readMoneyField(e.target);
     }
-    if (e.target.classList.contains("si-lot")) l.lot = e.target.value;
+    if (e.target.classList.contains("si-lot-new")) l.lot = e.target.value;
     if (e.target.classList.contains("si-expiry")) l.expiry = e.target.value || "";
     renderTotals();
   });
-  // Tích "Hàng có HSD" thì dòng lô sáng lên để điền Lô + HSD; bỏ tích thì
-  // dòng mờ lại, ô nhập khóa và lô/HSD đã gõ bị xóa (không ghi vào kho).
+  // Chọn lô và tích/bỏ "Hàng có HSD": vẽ lại danh sách theo trạng thái mới.
   listEl.addEventListener("change", (e) => {
-    if (!e.target.classList.contains("si-has-hsd")) return;
     const row = e.target.closest(".si-row");
     if (!row) return;
     const l = lines.find((x) => x.productId === row.dataset.id);
     if (!l) return;
+    // Chọn lô: lô đã có thì lấy luôn HSD gắn với lô đó; "Thêm lô mới"
+    // thì mở ô đặt tên lô + chọn HSD cho lô mới đó.
+    if (e.target.classList.contains("si-lot-sel")) {
+      const p = findProduct(l.productId);
+      const v = e.target.value;
+      if (v === "__new__") { l.lotId = "__new__"; l.lot = ""; l.expiry = ""; }
+      else if (v) {
+        const lot = ((p && p.lots) || []).find((x) => x.id === v);
+        l.lotId = v; l.lot = lot ? lot.code : ""; l.expiry = lot ? (lot.expiryDate || "") : "";
+      } else { l.lotId = ""; l.lot = ""; l.expiry = ""; }
+      renderList();
+      return;
+    }
+    // Tích "Hàng có HSD" thì dòng lô sáng lên để chọn lô; bỏ tích thì
+    // dòng mờ lại và lô/HSD đã chọn bị xóa (không ghi vào kho).
+    if (!e.target.classList.contains("si-has-hsd")) return;
     l.hasHSD = e.target.checked;
-    const lotrow = row.querySelector(".si-lotrow");
-    lotrow.classList.toggle("off", !l.hasHSD);
-    const lotInput = lotrow.querySelector(".si-lot");
-    const expInput = lotrow.querySelector(".si-expiry");
-    lotInput.disabled = !l.hasHSD;
-    expInput.disabled = !l.hasHSD;
-    if (!l.hasHSD) { l.lot = ""; l.expiry = ""; lotInput.value = ""; expInput.value = ""; }
+    if (!l.hasHSD) { l.lotId = ""; l.lot = ""; l.expiry = ""; }
+    renderList();
   });
   listEl.addEventListener("click", (e) => {
     const del = e.target.closest(".si-del");
@@ -1054,9 +1083,8 @@ function openStockInVoucher() {
     for (const l of lines) {
       const p = findProduct(l.productId);
       if (!p) continue;
-      if (!String(l.unit || "").trim()) { notify(`Nhập đơn vị cho ${p.name}.`); return; }
-      if (!(Number(l.qty) > 0)) { notify(`Nhập số lượng lớn hơn 0 cho ${p.name}.`); return; }
-      if (Number(l.cost) < 0) { notify(`Giá nhập của ${p.name} không được âm.`); return; }
+      const err = siValidateLine(p, l);
+      if (err) { notify(err); return; }
     }
     const total = siVoucherTotals(lines);
     const code = "PN" + Date.now().toString().slice(-6);
