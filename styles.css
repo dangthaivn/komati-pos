@@ -408,12 +408,21 @@ select.mini-input { width: auto; }
 /* Phiếu nhập hàng nhiều mặt hàng (v49) */
 .si-result { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; margin-top: 4px; font-size: 14px; }
 .si-result:hover { background: #eff6ff; border-color: var(--blue); }
-.si-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 130px 140px 100px 28px; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.si-row .si-name { min-width: 0; }
-.si-row label { font-size: 12px; color: var(--muted); display: block; }
-.si-row .si-qty, .si-row .si-cost, .si-row .si-expiry { width: 100%; margin-top: 2px; }
-.si-row .si-amt { text-align: right; white-space: nowrap; }
+.si-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.si-main { display: grid; grid-template-columns: minmax(0, 1fr) 100px 130px 100px 28px; gap: 10px; align-items: center; }
+.si-main .si-name { min-width: 0; }
+.si-main label { font-size: 12px; color: var(--muted); display: block; }
+.si-main .si-qty, .si-main .si-cost { width: 100%; margin-top: 2px; }
+.si-main .si-amt { text-align: right; white-space: nowrap; }
+/* Dòng nhập lô + HSD dưới mỗi mặt hàng (v56): mờ sẵn, tích "Hàng có HSD"
+   mới sáng lên để điền. */
+.si-lotrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; }
+.si-lotrow.off { opacity: .45; }
+.si-lotrow label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.si-lotrow .si-hsd-check { font-weight: 600; color: var(--text); }
+.si-lotrow .si-lot { width: 110px; }
+.si-lotrow .si-expiry { width: 140px; }
 @media (max-width: 720px) {
-  .si-row { grid-template-columns: minmax(0, 1fr) 84px 110px; gap: 6px; }
+  .si-main { grid-template-columns: minmax(0, 1fr) 84px 110px; gap: 6px; }
   .si-result { flex-direction: column; gap: 2px; }
 }
