@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v68";
+const APP_VERSION = "v69";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -685,8 +685,8 @@ function productFormHTML(p) {
       <button type="button" class="btn btn-outline btn-sm" id="pfAddUnit">＋ Thêm đơn vị phụ</button>
     </div>
     <div class="lots-box">
-      <label style="font-weight:700">Lô hàng &amp; hạn sử dụng</label>
-      <p class="muted" style="margin:2px 0 8px">Mỗi lần nhập hàng thêm 1 lô (mã lô, hạn sử dụng, số lượng). Tồn kho = tổng số lượng các lô. Khi bán, app trừ lô sắp hết hạn trước.</p>
+      <label class="check" style="font-weight:700"><input name="hasLots" type="checkbox" ${((p?.lots?.length || 0) > 0 || p?.expiryDate) ? "checked" : ""}> Lô hàng &amp; hạn sử dụng</label>
+      <div id="pfLotsWrap">
       <table class="tbl" style="min-width:0"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Số lượng</th><th></th></tr></thead>
       <tbody id="pfLots"></tbody></table>
       <div class="form-row" style="margin-top:8px">
@@ -696,6 +696,7 @@ function productFormHTML(p) {
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddLot">＋ Thêm lô</button>
       <p class="muted" id="pfLotTotal" style="margin:8px 0 0"></p>
+      </div>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" id="pfCancel">Hủy</button>
@@ -713,10 +714,21 @@ function openProductForm(p) {
     const total = formLots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0);
     $("#pfLotTotal", card).textContent = `Tồn kho = tổng các lô: ${total} ${unitVal()}`;
     const stockInput = card.querySelector('[name="stock"]');
-    stockInput.disabled = formLots.length > 0;
+    // Chỉ khóa ô Tồn kho khi đang bật theo dõi lô VÀ đã có lô; tắt ô tích
+    // thì mở lại ô Tồn kho với đúng tổng cũ (lưu sẽ giữ nguyên số đó).
+    stockInput.disabled = hasLotsBox.checked && formLots.length > 0;
     if (formLots.length) stockInput.value = total;
   }
-  drawLots();
+  // Ô tích "Lô hàng & HSD": tắt thì ẩn toàn bộ nội dung lô bên dưới cho
+  // gọn màn hình; bật lại thì hiện ra, các lô đã nhập vẫn còn nguyên
+  // (chỉ khi bấm Lưu mới chốt việc bỏ lô).
+  const hasLotsBox = card.querySelector('[name="hasLots"]');
+  function syncLotsUI() {
+    $("#pfLotsWrap", card).style.display = hasLotsBox.checked ? "" : "none";
+    drawLots();
+  }
+  hasLotsBox.addEventListener("change", syncLotsUI);
+  syncLotsUI();
   // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền (tiền tự nhân) ---
   let formUnits = (p?.units || []).map((u) => ({ ...u }));
   const basePrice = () => readMoneyField(card.querySelector('[name="price"]'));
@@ -865,7 +877,9 @@ function openProductForm(p) {
     const isBundle = fd.get("isBundle") === "on";
     let categoryId = fd.get("categoryId");
     if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
-    const lots = isBundle ? [] : formLots.map((l) => ({ ...l }));
+    // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
+    // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
+    const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
     const stock = isBundle ? 0 : (lots.length ? lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
     const exps = lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
     const item = {
