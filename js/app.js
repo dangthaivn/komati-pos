@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v52";
+const APP_VERSION = "v53";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -908,7 +908,9 @@ function openStockInVoucher() {
       if (row) row.focus();
       return;
     }
-    lines.push({ productId: p.id, qty: 1, cost: p.costPrice || 0, expiry: "" });
+    // Mặt hàng mới chọn lên ĐẦU danh sách để nhập số lượng ngay,
+    // khỏi phải lướt xuống dưới tìm.
+    lines.unshift({ productId: p.id, qty: 1, cost: p.costPrice || 0, expiry: "" });
     renderList();
     searchEl.value = "";
     resultsEl.innerHTML = "";
