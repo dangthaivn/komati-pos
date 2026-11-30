@@ -81,9 +81,12 @@ h3 { font-size: 16px; margin: 0; }
   width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
 }
 /* Ô ngày (type=date) trên iOS Safari tự cao gần gấp đôi ô text dù cùng
-   padding và cỡ chữ — đặt chiều cao bằng đúng ô text (padding 10px +
-   chữ 15px + viền = 40px) để các ô trong form cân nhau. */
-.modal-card input[type=date] { height: 40px; }
+   padding và cỡ chữ — v70 chỉ đặt height thì chưa đủ vì iOS có thể bỏ
+   qua height của ô date. Khóa cả 4 thứ để ô luôn cao 40px như ô text:
+   height + min-height + line-height 40px + padding dọc 0 (chữ ngày vẫn
+   căn giữa dọc trong ô). Áp cho mọi ô date trong modal (HSD lô, HSD nhập
+   hàng, ngày trả nợ...). */
+.modal-card input[type=date] { height: 40px; min-height: 40px; line-height: 40px; padding-top: 0; padding-bottom: 0; }
 .remember, .check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
 .login-note { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .login-version { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; text-align: center; }
