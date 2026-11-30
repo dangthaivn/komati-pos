@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v47";
+const APP_VERSION = "v48";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1265,10 +1265,15 @@ let custPage = 1;
 const CUST_PAGE_SIZE = 50;
 let custPageIds = [];
 let custTotalPages = 1;
+// Sắp xếp tab Khách hàng (v48): "all" giữ đúng thứ tự mã như lúc nhập,
+// "debtDesc" nợ nhiều lên đầu, "debtAsc" nợ ít lên đầu.
+let custSort = "all";
 function renderCustomers() {
   const db = DB.get();
   const q = $("#customerSearch").value.trim().toLowerCase();
   const list = db.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.address || "").toLowerCase().includes(q));
+  if (custSort === "debtDesc") list.sort((a, b) => (b.debt || 0) - (a.debt || 0));
+  else if (custSort === "debtAsc") list.sort((a, b) => (a.debt || 0) - (b.debt || 0));
   const totalDebt = db.customers.reduce((s, c) => s + (c.debt || 0), 0);
   $("#totalDebt").textContent = fmt(totalDebt) + "đ";
   $("#totalDebtSub").textContent = "tổng số tiền khách còn nợ cửa hàng";
@@ -1308,6 +1313,7 @@ function renderCustomers() {
   updateBulkBar("customers", customerSel, "khách hàng");
 }
 $("#customerSearch").addEventListener("input", () => { custPage = 1; renderCustomers(); });
+$("#customerSort").addEventListener("change", (e) => { custSort = e.target.value; custPage = 1; renderCustomers(); });
 $("#custPager").addEventListener("click", (e) => {
   const b = e.target.closest("[data-page]");
   if (!b || b.disabled) return;

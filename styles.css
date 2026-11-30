@@ -113,6 +113,9 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .toolbar input[type=search], .toolbar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 .toolbar input[type=search] { flex: 1; min-width: 200px; }
+/* Nút thả xuống sắp xếp ở tab Khách hàng: chiếm khoảng 1/4 chiều ngang ô tìm
+   kiếm trên máy tính; trên điện thoại xuống hàng riêng, rộng hết cỡ cho gọn. */
+#customerSort { flex: 0 0 210px; }
 /* Đầu tab Hàng hóa: 2 nhóm nút (hàng nút + Tạo mới/lọc nhóm) và ô tìm kiếm có nút quét.
    display:contents để trên máy tính các nút vẫn xếp 1 hàng như cũ trong .head-actions. */
 .prod-btn-row, .prod-create-row { display: contents; }
@@ -384,6 +387,8 @@ select.mini-input { width: auto; }
      bóp gọn thành 1 hàng. */
   #view-customers .head-actions { flex-wrap: nowrap; }
   #view-customers .head-actions .btn { flex: 1 1 0; min-width: 0; padding: 8px 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Điện thoại: nút thả xuống sắp xếp khách hàng xuống hàng riêng, rộng hết cỡ. */
+  #customerSort { flex: 1 1 100%; }
   /* Điện thoại: biểu đồ gọn lại cho cân với 4 ô thống kê phía trên, vừa màn hình. */
   .bar-chart { height: 120px; gap: 2px; overflow-x: visible; }
   .bar-col { flex: 1 1 0; min-width: 0; }
