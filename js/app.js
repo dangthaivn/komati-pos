@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v58";
+const APP_VERSION = "v59";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -979,7 +979,7 @@ function openStockInVoucher() {
             ${hsdLots.map((lot) => `<option value="${lot.id}" ${lot.id === l.lotId ? "selected" : ""}>${esc(lot.code)} · HSD ${fmtHSD(lot.expiryDate)} · Còn ${fmtQty(lot.qty)} ${esc(p.unit)}</option>`).join("")}
             <option value="__new__" ${l.lotId === "__new__" ? "selected" : ""}>＋ Thêm lô mới</option>
           </select></label>
-          ${l.lotId === "__new__" ? `<label>Tên lô mới<input type="text" class="si-lot-new" placeholder="VD: Lô 3" value="${esc(l.lot || "")}"></label>
+          ${l.lotId === "__new__" ? `<label>Tên lô<input type="text" class="si-lot-new" placeholder="VD: Lô 3" value="${esc(l.lot || "")}"></label>
           <label>Hạn sử dụng<input type="date" class="si-expiry" value="${l.expiry || ""}"></label>` : (l.lotId ? `<span class="muted">HSD ${fmtHSD(l.expiry)}</span>` : "")}
         </div>
       </div>`;
@@ -1052,6 +1052,11 @@ function openStockInVoucher() {
         l.lotId = v; l.lot = lot ? lot.code : ""; l.expiry = lot ? (lot.expiryDate || "") : "";
       } else { l.lotId = ""; l.lot = ""; l.expiry = ""; }
       renderList();
+      // Vừa chọn Thêm lô mới: đưa con trỏ vào ô Tên lô để gõ ngay.
+      if (v === "__new__") {
+        const inp = listEl.querySelector(`.si-row[data-id="${l.productId}"] .si-lot-new`);
+        if (inp) inp.focus();
+      }
       return;
     }
     // Tích "Hàng có HSD" thì dòng lô sáng lên để chọn lô; bỏ tích thì
