@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v45";
+const APP_VERSION = "v46";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1222,6 +1222,13 @@ async function returnOrder(o) {
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */
 let customerSel = new Set();
+// Phân trang tab Khách hàng (v46): danh sách đã lên tới hàng nghìn khách, vẽ
+// hết 1 lần làm tab chậm. Chỉ vẽ 50 dòng/trang; custPageIds giữ id của trang
+// đang xem để nút "chọn tất cả" chỉ chọn trang đó.
+let custPage = 1;
+const CUST_PAGE_SIZE = 50;
+let custPageIds = [];
+let custTotalPages = 1;
 function renderCustomers() {
   const db = DB.get();
   const q = $("#customerSearch").value.trim().toLowerCase();
@@ -1230,7 +1237,13 @@ function renderCustomers() {
   $("#totalDebt").textContent = fmt(totalDebt) + "đ";
   $("#totalDebtSub").textContent = "tổng số tiền khách còn nợ cửa hàng";
   $("#debtCustomerCount").textContent = db.customers.filter((c) => (c.debt || 0) > 0).length;
-  $("#customerTable").innerHTML = list.map((c) => `<tr>
+  // Chỉ vẽ 1 trang (50 dòng): vẽ 4.000–6.000 dòng 1 lần là nguyên nhân tab chậm.
+  custTotalPages = Math.max(1, Math.ceil(list.length / CUST_PAGE_SIZE));
+  if (custPage > custTotalPages) custPage = custTotalPages;
+  if (custPage < 1) custPage = 1;
+  const pageList = list.slice((custPage - 1) * CUST_PAGE_SIZE, custPage * CUST_PAGE_SIZE);
+  custPageIds = pageList.map((c) => c.id);
+  $("#customerTable").innerHTML = pageList.map((c) => `<tr>
     <td class="cb"><input type="checkbox" class="row-check" data-id="${c.id}" ${customerSel.has(c.id) ? "checked" : ""}></td>
     <td>${esc(c.code)}</td>
     <td><span class="pname">${esc(c.name)}</span><br><span class="psub">${esc(c.address || "")}</span></td>
@@ -1247,12 +1260,34 @@ function renderCustomers() {
   const customersEmpty = !list.length;
   $("#customersTbl").hidden = customersEmpty;
   $("#customersEmpty").hidden = !customersEmpty;
+  // Thanh phân trang + trạng thái ô "chọn tất cả" theo trang đang xem.
+  const pager = $("#custPager");
+  pager.hidden = customersEmpty;
+  pager.innerHTML = customersEmpty ? "" : `<button type="button" data-page="first" ${custPage <= 1 ? "disabled" : ""}>« Đầu</button>
+    <button type="button" data-page="prev" ${custPage <= 1 ? "disabled" : ""}>‹ Trước</button>
+    <span class="pager-info">Trang ${custPage} / ${custTotalPages} · ${fmt(list.length)} khách hàng</span>
+    <button type="button" data-page="next" ${custPage >= custTotalPages ? "disabled" : ""}>Sau ›</button>
+    <button type="button" data-page="last" ${custPage >= custTotalPages ? "disabled" : ""}>Cuối »</button>`;
+  $("#checkAllCustomers").checked = pageList.length > 0 && pageList.every((c) => customerSel.has(c.id));
   updateBulkBar("customers", customerSel, "khách hàng");
 }
-$("#customerSearch").addEventListener("input", () => renderCustomers());
+$("#customerSearch").addEventListener("input", () => { custPage = 1; renderCustomers(); });
+$("#custPager").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-page]");
+  if (!b || b.disabled) return;
+  if (b.dataset.page === "first") custPage = 1;
+  if (b.dataset.page === "prev") custPage = Math.max(1, custPage - 1);
+  if (b.dataset.page === "next") custPage = Math.min(custTotalPages, custPage + 1);
+  if (b.dataset.page === "last") custPage = custTotalPages;
+  renderCustomers();
+});
 $("#customerTable").addEventListener("click", async (e) => {
   const cb = e.target.closest(".row-check");
-  if (cb) { cb.checked ? customerSel.add(cb.dataset.id) : customerSel.delete(cb.dataset.id); updateBulkBar("customers", customerSel, "khách hàng"); return; }
+  if (cb) {
+    cb.checked ? customerSel.add(cb.dataset.id) : customerSel.delete(cb.dataset.id);
+    $("#checkAllCustomers").checked = custPageIds.length > 0 && custPageIds.every((id) => customerSel.has(id));
+    updateBulkBar("customers", customerSel, "khách hàng"); return;
+  }
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
   const c = DB.get().customers.find((x) => x.id === btn.dataset.id);
@@ -1266,8 +1301,10 @@ $("#customerTable").addEventListener("click", async (e) => {
   }
 });
 $("#checkAllCustomers").addEventListener("change", (e) => {
-  const q = $("#customerSearch").value.trim().toLowerCase();
-  customerSel = new Set(e.target.checked ? DB.get().customers.filter((c) => !q || c.name.toLowerCase().includes(q)).map((c) => c.id) : []);
+  // Chỉ chọn/bỏ chọn trang đang xem (trước đây chọn hết cả danh sách đã lọc,
+  // với hàng nghìn khách thì 1 cú tick là chọn sạch).
+  if (e.target.checked) custPageIds.forEach((id) => customerSel.add(id));
+  else custPageIds.forEach((id) => customerSel.delete(id));
   renderCustomers();
 });
 $("#bulkDeleteCustomers").addEventListener("click", async () => {
@@ -1702,7 +1739,7 @@ function openCashVoucher(type) {
   let cvCustomerId = null;
   const card = openModal(`<h3>${type === "in" ? "Phiếu thu" : "Phiếu chi"}</h3>
     <form id="cashForm">
-      <label>Số tiền<input name="amount" type="number" min="1" required></label>
+      <label>Số tiền<input id="cvAmount" name="amount" type="text" inputmode="numeric" required></label>
       <label>Hình thức
         <select name="method">
           <option value="cash">Tiền mặt</option>
@@ -1760,10 +1797,15 @@ function openCashVoucher(type) {
     syncRow();
   }
   $("#cvCancel", card).onclick = () => closeModal();
+  // Ô số tiền hiện dấu chấm phân cách nghìn khi gõ (như các ô tiền ở POS):
+  // 789500 → "789.500". Đọc lại bằng readMoneyField (moneyInput đọc "789.500"
+  // thành 789 nên không dùng).
+  $("#cvAmount", card).addEventListener("input", () => fmtMoneyField($("#cvAmount", card)));
   $("#cashForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const amount = moneyInput(fd.get("amount"));
+    const amount = readMoneyField($("#cvAmount", card));
+    if (amount <= 0) { notify("Nhập số tiền lớn hơn 0."); return; }
     const customerId = type === "in" ? cvCustomerId : null;
     const category = fd.get("category");
     await DB.put("cashEntries", { id: DB.uid(type === "in" ? "pt" : "pc"), code: (type === "in" ? "PT" : "PC") + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type, category, method: fd.get("method") || "cash", amount, person: fd.get("person").trim(), note: fd.get("note").trim(), customerId });
