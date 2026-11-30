@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v51";
+const APP_VERSION = "v52";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -793,8 +793,8 @@ $("#addProductBtn").addEventListener("click", () => openProductForm(null));
 
 function openStockIn(p) {
   const card = openModal(`<h3>Nhập hàng — ${esc(p.name)}</h3>
-    <form id="stockInForm">
-      <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0.01" step="0.01" required></label>
+    <form id="stockInForm" novalidate>
+      <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0" step="${compQtyStep(p.unit).step}" required></label>
       <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="number" min="0" value="${p.costPrice}"></label>
       <label>Hạn sử dụng<input name="expiry" type="date"></label>
       <label>Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
@@ -807,6 +807,9 @@ function openStockIn(p) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const qty = parseFloat(fd.get("qty")), cost = moneyInput(fd.get("cost"));
+    // Form có novalidate (để gõ số lẻ tùy ý như 1,02 dù bước nhảy là 0,1)
+    // nên kiểm tra số lượng bằng tay ở đây.
+    if (!(qty > 0)) { notify("Nhập số lượng lớn hơn 0."); return; }
     const expiry = fd.get("expiry") || null;
     siApplyStockIn(p, qty, expiry);
     await DB.put("products", p);
@@ -888,7 +891,7 @@ function openStockInVoucher() {
       if (!p) return "";
       return `<div class="si-row" data-id="${p.id}">
         <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
-        <label>Số lượng<input type="number" class="si-qty" min="0.01" step="0.01" value="${l.qty}"></label>
+        <label>Số lượng<input type="number" class="si-qty" min="0" step="${compQtyStep(p.unit).step}" value="${l.qty}"></label>
         <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
         <label>Hạn sử dụng<input type="date" class="si-expiry" value="${l.expiry || ""}"></label>
         <span class="si-amt num">${fmt(l.qty * l.cost)}đ</span>
