@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v59";
+const APP_VERSION = "v60";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1085,36 +1085,61 @@ function openStockInVoucher() {
   $("#siCancelDrop", card).onclick = () => closeModal();
   $("#siSave", card).onclick = async () => {
     if (!lines.length) { notify("Chưa có mặt hàng nào trong phiếu."); return; }
-    for (const l of lines) {
+    // Chụp lại phiếu lúc bấm Lưu: lưu theo bản chụp này để nhân viên sửa
+    // hay xóa dòng trong lúc đang lưu cũng không làm lệch phiếu.
+    const toSave = lines.map((l) => ({ ...l }));
+    for (const l of toSave) {
       const p = findProduct(l.productId);
       if (!p) continue;
       const err = siValidateLine(p, l);
       if (err) { notify(err); return; }
     }
-    const total = siVoucherTotals(lines);
+    const total = siVoucherTotals(toSave);
     const code = "PN" + Date.now().toString().slice(-6);
     const note = $("#siNote", card).value.trim();
     const changedUnits = [];
-    for (const l of lines) {
-      const p = findProduct(l.productId);
-      if (!p) continue;
-      // Sửa đơn vị ngay lúc nhập: đơn vị mới ghi đè lên mặt hàng.
-      const newUnit = String(l.unit || "").trim();
-      if (newUnit && newUnit !== p.unit) {
-        changedUnits.push(`${p.name} (${p.unit} → ${newUnit})`);
-        p.unit = newUnit;
+    // Phiếu nhiều mặt hàng thì mỗi dòng là 2 lần ghi Firestore nên có thể
+    // mất vài giây: khóa nút Lưu/Hủy, hiện "Đang lưu…" kèm tiến trình để
+    // admin biết app vẫn đang lưu (và không bấm Lưu 2 lần).
+    const saveBtn = $("#siSave", card);
+    const cancelBtn = $("#siCancel", card);
+    saveBtn.disabled = true; cancelBtn.disabled = true;
+    const setProgress = (i) => {
+      saveBtn.textContent = toSave.length > 1 ? `Đang lưu… ${i}/${toSave.length}` : "Đang lưu…";
+      totalsEl.textContent = `Đang lưu… ${i}/${toSave.length} mặt hàng`;
+    };
+    setProgress(0);
+    try {
+      let done = 0;
+      for (const l of toSave) {
+        const p = findProduct(l.productId);
+        if (!p) continue;
+        // Sửa đơn vị ngay lúc nhập: đơn vị mới ghi đè lên mặt hàng.
+        const newUnit = String(l.unit || "").trim();
+        if (newUnit && newUnit !== p.unit) {
+          changedUnits.push(`${p.name} (${p.unit} → ${newUnit})`);
+          p.unit = newUnit;
+        }
+        // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập
+        // thường (cộng vào lô không HSD hoặc tồn thẳng như trước).
+        const lotCode = siApplyStockIn(p, l.qty, l.hasHSD ? (l.expiry || null) : null, l.hasHSD ? (l.lot || "").trim() : "");
+        await DB.put("products", p);
+        await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, unit: newUnit, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
+        done++;
+        setProgress(done);
       }
-      // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập
-      // thường (cộng vào lô không HSD hoặc tồn thẳng như trước).
-      const lotCode = siApplyStockIn(p, l.qty, l.hasHSD ? (l.expiry || null) : null, l.hasHSD ? (l.lot || "").trim() : "");
-      await DB.put("products", p);
-      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, unit: newUnit, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
+      // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
+      // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
+      DB.logActivity(`Nhập kho theo phiếu ${code}: ${toSave.length} mặt hàng`, total, "📥");
+      closeModal(); renderProducts();
+      notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ${changedUnits.length ? `. Đổi đơn vị: ${changedUnits.slice(0, 3).join("; ")}${changedUnits.length > 3 ? ` và ${changedUnits.length - 3} mặt hàng khác` : ""}` : ""}`);
+    } catch (err) {
+      // Lưu dở (mất mạng...): mở nút lại để admin thử lại, phiếu vẫn còn.
+      saveBtn.disabled = false; cancelBtn.disabled = false;
+      saveBtn.textContent = "Lưu phiếu nhập";
+      renderTotals();
+      notify("Lưu phiếu chưa xong, kiểm tra mạng rồi bấm Lưu lại.");
     }
-    // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
-    // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
-    DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
-    closeModal(); renderProducts();
-    notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ${changedUnits.length ? `. Đổi đơn vị: ${changedUnits.slice(0, 3).join("; ")}${changedUnits.length > 3 ? ` và ${changedUnits.length - 3} mặt hàng khác` : ""}` : ""}`);
   };
   searchEl.focus();
 }
