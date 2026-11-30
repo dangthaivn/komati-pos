@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v50";
+const APP_VERSION = "v51";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1852,6 +1852,15 @@ function openChangePassword(emp) {
 }
 
 /* ---------- SỔ QUỸ ---------- */
+// Tiền mặt ròng của các ngày trước (bán hàng tiền mặt + phiếu thu tiền mặt
+// − phiếu chi tiền mặt), chỉ tính từ ngày bắt đầu lại Sổ quỹ trở đi
+// (settings.cashResetDate — ngày Sếp cho Sổ quỹ về 0 để bắt đầu lại).
+function cashBeforeAmount(orders, cashEntries, date, resetDate) {
+  const afterReset = (d) => !resetDate || d >= resetDate;
+  const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && o.payment === "cash").reduce((s, o) => s + orderStats(o).revenue, 0);
+  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && (x.method || "cash") === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
+  return fromOrders + fromEntries;
+}
 function renderCashbook() {
   const db = DB.get();
   const date = $("#cashDate").value || todayStr();
@@ -1867,9 +1876,8 @@ function renderCashbook() {
   const isOpeningVoucher = (x) => x.type === "in" && x.category === "Thu khác" && normNote(x.note).includes("quydaungay");
   const openingToday = entries.filter(isOpeningVoucher).reduce((s, x) => s + x.amount, 0);
   // Quỹ đầu ngày = phiếu quỹ nhập trong ngày + tiền mặt ròng của các ngày
-  // trước (bán hàng tiền mặt + phiếu thu tiền mặt − phiếu chi tiền mặt).
-  const cashBefore = db.orders.filter((o) => o.date < date && o.status === "completed" && o.payment === "cash").reduce((s, o) => s + orderStats(o).revenue, 0)
-    + db.cashEntries.filter((x) => x.date < date && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && isCash(x)).reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
+  // trước (chỉ tính từ ngày bắt đầu lại Sổ quỹ nếu đã đặt).
+  const cashBefore = cashBeforeAmount(db.orders, db.cashEntries, date, db.settings && db.settings.cashResetDate);
   const opening = openingToday + cashBefore;
   const ordersToday = db.orders.filter((o) => o.date === date && o.status === "completed");
   const cashSales = ordersToday.filter((o) => o.payment === "cash").reduce((s, o) => s + orderStats(o).revenue, 0);
