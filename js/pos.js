@@ -81,17 +81,19 @@ function renderPOS() {
   $("#posOrderCode").textContent = newOrderCode();
   renderPosCustomer();
   const db = DB.get();
-  const q = $("#posSearch").value.trim().toLowerCase();
+  const q = $("#posSearch").value;
   const cat = $("#posCategoryFilter").value;
   const sel = $("#posCategoryFilter");
   const cur = sel.value;
   sel.innerHTML = `<option value="">Tất cả nhóm</option>` + db.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   sel.value = cur || cat;
+  const catName = {};
+  db.categories.forEach((c) => { catName[c.id] = c.name; });
   const list = db.products
     .map((p, i) => ({ p, i }))
     .filter(({ p }) =>
       (!sel.value || p.categoryId === sel.value) &&
-      (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)))
+      matchKeywords([p.name, p.code, catName[p.categoryId]], q))
     .sort((a, b) => {
       // Còn hàng lên trước; trong mỗi nhóm thì mới nhất trước, theo thời
       // gian nhập/tạo hàng. Mặt hàng cũ chưa có createdAt thì lấy theo
@@ -389,8 +391,10 @@ function openComponentPicker(idx) {
   }
   function drawResults(q) {
     const db = DB.get();
+    const catName = {};
+    db.categories.forEach((c) => { catName[c.id] = c.name; });
     const list = db.products.filter((p) => !p.isBundle && (p.stock || 0) > 0 &&
-      (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q))).slice(0, 8);
+      matchKeywords([p.name, p.code, catName[p.categoryId]], q)).slice(0, 8);
     $("#compResults", card).innerHTML = list.map((p) => `<button type="button" class="comp-pick" data-id="${p.id}">${esc(p.name)} — ${fmt(p.price)}đ · Tồn: ${p.stock} ${esc(p.unit)}</button>`).join("")
       || `<p class="muted">Không tìm thấy mặt hàng còn hàng.</p>`;
   }
@@ -447,12 +451,12 @@ function openComponentPicker(idx) {
 }
 /* ---------- Tìm khách hàng ở đầu hóa đơn + thêm khách mới ---------- */
 $("#posCustSearch").addEventListener("input", (e) => {
-  const q = e.target.value.trim().toLowerCase();
+  const q = e.target.value.trim();
   const box = $("#posCustResults");
   if (!q) { box.hidden = true; box.innerHTML = ""; return; }
   const db = DB.get();
-  // Tìm theo tên, SĐT, mã khách và cả địa chỉ.
-  const list = db.customers.filter((c) => c.name.toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.code || "").toLowerCase().includes(q) || (c.address || "").toLowerCase().includes(q)).slice(0, 6);
+  // Tìm theo tên, SĐT, mã khách và cả địa chỉ — đa từ khóa.
+  const list = db.customers.filter((c) => matchKeywords([c.name, c.phone, c.code, c.address], q)).slice(0, 6);
   box.innerHTML = list.map((c) => `<button type="button" data-cid="${c.id}">${esc(c.name)}${c.phone ? " — " + esc(c.phone) : ""}${(c.debt || 0) > 0 ? ` <span style="color:var(--red)">(nợ ${fmt(c.debt)}đ)</span>` : ""}${c.address ? `<br><span class="muted" style="font-size:12.5px">${esc(c.address)}</span>` : ""}</button>`).join("")
     + `<button type="button" class="add-new" data-add="${esc(e.target.value.trim())}">＋ Thêm khách mới "${esc(e.target.value.trim())}"</button>`;
   box.hidden = false;

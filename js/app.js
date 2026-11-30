@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v53";
+const APP_VERSION = "v54";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -437,11 +437,13 @@ let prodPageIds = [];
 let prodTotalPages = 1;
 function filteredProducts() {
   const db = DB.get();
-  const q = $("#productSearch").value.trim().toLowerCase();
+  const q = $("#productSearch").value;
   const cat = $("#productCategoryFilter").value;
+  const catName = {};
+  db.categories.forEach((c) => { catName[c.id] = c.name; });
   return db.products.filter((p) =>
     (!cat || p.categoryId === cat) &&
-    (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)));
+    matchKeywords([p.name, p.code, catName[p.categoryId]], q));
 }
 function renderProducts() {
   const db = DB.get();
@@ -840,14 +842,29 @@ function siApplyStockIn(p, qty, expiryDate) {
 }
 
 /* ---------- Phiếu nhập hàng nhiều mặt hàng (v49) ---------- */
-// Tìm mặt hàng để thêm vào phiếu nhập: khớp mã hoặc tên, bỏ hàng Combo
-// (Combo không có tồn kho riêng), tối đa 8 kết quả.
+/* ---------- Tìm kiếm đa từ khóa (v54): 1 hàm dùng chung ---------- */
+// Chuẩn hóa để so khớp: chữ thường, bỏ dấu (đ -> d), giữ dấu cách để tách từ.
+function normSearch(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
+}
+// Kết quả chỉ hiện khi MỌI từ trong chuỗi tìm đều xuất hiện ở đâu đó trong
+// các trường tìm được — mỗi từ có thể nằm ở trường khác nhau, thứ tự nào
+// cũng được. Gõ không dấu vẫn ra vì cả 2 phía đều đã chuẩn hóa.
+function matchKeywords(fields, q) {
+  const words = normSearch(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = fields.map(normSearch).join(" ");
+  return words.every((w) => hay.includes(w));
+}
+// Tìm mặt hàng để thêm vào phiếu nhập: đa từ khóa (mọi từ đều phải khớp
+// ở tên, mã hoặc nhóm hàng, thứ tự nào cũng được, gõ không dấu vẫn ra),
+// bỏ hàng Combo (Combo không có tồn kho riêng), tối đa 8 kết quả.
 function siSearchProducts(list, q) {
-  const needle = String(q || "").trim().toLowerCase();
-  if (!needle) return [];
+  if (!String(q || "").trim()) return [];
+  const cats = {};
+  DB.get().categories.forEach((c) => { cats[c.id] = c.name; });
   return list.filter((p) => !p.isBundle &&
-    (String(p.name || "").toLowerCase().includes(needle) ||
-     String(p.code || "").toLowerCase().includes(needle))).slice(0, 8);
+    matchKeywords([p.name, p.code, cats[p.categoryId]], q)).slice(0, 8);
 }
 // Tổng tiền phiếu nhập = Σ số lượng × giá nhập từng dòng.
 function siVoucherTotals(lines) {
@@ -1433,8 +1450,8 @@ let custTotalPages = 1;
 let custSort = "all";
 function renderCustomers() {
   const db = DB.get();
-  const q = $("#customerSearch").value.trim().toLowerCase();
-  const list = db.customers.filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.address || "").toLowerCase().includes(q));
+  const q = $("#customerSearch").value;
+  const list = db.customers.filter((c) => matchKeywords([c.name, c.phone, c.code, c.address], q));
   if (custSort === "debtDesc") list.sort((a, b) => (b.debt || 0) - (a.debt || 0));
   else if (custSort === "debtAsc") list.sort((a, b) => (a.debt || 0) - (b.debt || 0));
   const totalDebt = db.customers.reduce((s, c) => s + (c.debt || 0), 0);
@@ -1998,9 +2015,9 @@ function openCashVoucher(type) {
     };
     $("#cvCategory", card).addEventListener("change", syncRow);
     search.addEventListener("input", () => {
-      const q = search.value.trim().toLowerCase();
+      const q = search.value.trim();
       if (!q) { box.hidden = true; box.innerHTML = ""; return; }
-      const list = DB.get().customers.filter((c) => c.name.toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.code || "").toLowerCase().includes(q) || (c.address || "").toLowerCase().includes(q)).slice(0, 6);
+      const list = DB.get().customers.filter((c) => matchKeywords([c.name, c.phone, c.code, c.address], q)).slice(0, 6);
       box.innerHTML = list.map((c) => `<button type="button" data-cid="${c.id}">${esc(c.name)}${c.phone ? " — " + esc(c.phone) : ""}${(c.debt || 0) > 0 ? ` <span style="color:var(--red)">(nợ ${fmt(c.debt)}đ)</span>` : ""}${c.address ? `<br><span class="muted" style="font-size:12.5px">${esc(c.address)}</span>` : ""}</button>`).join("")
         || `<button type="button" disabled>Không tìm thấy khách hàng</button>`;
       box.hidden = false;
@@ -2186,14 +2203,15 @@ function openStockCheck() {
     </tr>`).join("");
   }
   function drawRows() {
-    const q = $("#scSearch", card).value.trim().toLowerCase();
+    const q = $("#scSearch", card).value;
     const onlyStock = $("#scOnlyStock", card).checked;
+    const catName = {};
+    db.categories.forEach((c) => { catName[c.id] = c.name; });
     const list = db.products.filter((p) =>
       !p.isBundle &&
       (!scCat || p.categoryId === scCat) &&
       (!onlyStock || (p.stock || 0) > 0) &&
-      (!q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) ||
-        (p.lots || []).some((l) => (l.code || "").toLowerCase().includes(q))));
+      matchKeywords([p.name, p.code, catName[p.categoryId], ...((p.lots || []).map((l) => l.code))], q));
     $("#scTable", card).innerHTML = list.map(lotRows).join("") || `<tr><td colspan="6" class="muted" style="text-align:center;padding:20px">Không có mặt hàng nào khớp.</td></tr>`;
     // Đồng bộ ô "Chọn tất cả": chỉ tích khi mọi dòng đang hiện đều đã tích.
     const boxes = $$(".sc-check", card);
