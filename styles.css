@@ -80,6 +80,10 @@ h3 { font-size: 16px; margin: 0; }
 .modal-card input[type=text], .modal-card input[type=number], .modal-card input[type=date], .modal-card input[type=tel], .modal-card input[type=password], .modal-card select, .modal-card textarea {
   width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
 }
+/* Ô ngày (type=date) trên iOS Safari tự cao gần gấp đôi ô text dù cùng
+   padding và cỡ chữ — đặt chiều cao bằng đúng ô text (padding 10px +
+   chữ 15px + viền = 40px) để các ô trong form cân nhau. */
+.modal-card input[type=date] { height: 40px; }
 .remember, .check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
 .login-note { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .login-version { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; text-align: center; }
