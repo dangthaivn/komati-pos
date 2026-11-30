@@ -105,6 +105,36 @@ const DB = (() => {
     }
     recalcStock(p);
   }
+  // Lô mặc định để bán: lô còn hàng, hết hạn sớm nhất (đúng kiểu trừ kho
+  // FEFO hiện tại). Trả về null khi hàng không quản lý theo lô.
+  function fefoLot(p) {
+    if (!p || !Array.isArray(p.lots)) return null;
+    const avail = p.lots.filter((l) => (parseFloat(l.qty) || 0) > 0);
+    if (!avail.length) return null;
+    avail.sort((a, b) => String(a.expiryDate || "9999").localeCompare(String(b.expiryDate || "9999")));
+    return avail[0];
+  }
+  // Trừ kho đúng 1 lô đã chọn lúc bán: chỉ trừ lô đó, KHÔNG trừ sang lô
+  // khác. Trả về số lượng thực tế đã trừ (0 nếu lô không tồn tại/đã hết).
+  function deductFromLot(p, lotId, qty) {
+    if (!p) return 0;
+    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = (p.stock || 0) - qty; return qty; }
+    const lot = p.lots.find((l) => l.id === lotId);
+    if (!lot) return 0;
+    const take = Math.min(parseFloat(lot.qty) || 0, qty);
+    lot.qty = (parseFloat(lot.qty) || 0) - take;
+    recalcStock(p);
+    return take;
+  }
+  // Hoàn kho về đúng lô đã bán (hủy/trả hàng). Không rõ lô (đơn cũ) thì
+  // hoàn về lô hết hạn sớm nhất để tổng tồn các lô luôn khớp với tồn kho.
+  function restoreToLot(p, lotId, qty) {
+    if (!p) return;
+    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = (p.stock || 0) + qty; return; }
+    const lot = p.lots.find((l) => l.id === lotId) || fefoLot(p) || p.lots[0];
+    lot.qty = (parseFloat(lot.qty) || 0) + qty;
+    recalcStock(p);
+  }
 
   function loadDemo() {
     try {
@@ -307,5 +337,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, withTimeout };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout };
 })();

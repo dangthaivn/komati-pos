@@ -1,11 +1,17 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v54";
+const APP_VERSION = "v55";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => DB.fmtMoney(n);
+// Hạn sử dụng ISO "2026-12-30" -> "30/12/2026" để hiện trong ô chọn lô.
+const fmtHSD = (iso) => {
+  if (!iso) return "—";
+  const parts = String(iso).split("-");
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : String(iso);
+};
 const todayStr = () => DB.todayStr();
 function dstr(d) { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
 function dLabel(iso) { const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; }
@@ -33,16 +39,20 @@ function findProductByCode(db, code, excludeId) {
 }
 
 /* ---------- Modal dùng chung ---------- */
-function openModal(html, wide = false) {
+// modalLocked: phiếu nhập đang mở thì khóa — bấm ra ngoài nền hoặc phím Esc
+// cũng không đóng, chỉ nút Lưu/Hủy trong phiếu mới thoát được.
+let modalLocked = false;
+function openModal(html, wide = false, opts = {}) {
   const m = $("#modal"), card = $("#modalCard");
   card.className = "modal-card" + (wide === "xl" ? " xl" : wide ? " wide" : "");
   card.innerHTML = html;
+  modalLocked = !!opts.lock;
   m.hidden = false;
   return card;
 }
-function closeModal() { $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
-$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+function closeModal() { modalLocked = false; $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
+$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" && !modalLocked) closeModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modalLocked) closeModal(); });
 function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
   return new Promise((resolve) => {
     const card = openModal(`<h3>${esc(title)}</h3><p style="color:#475569;line-height:1.5">${esc(text)}</p>
@@ -881,16 +891,22 @@ function openStockInVoucher() {
       <div id="siList"></div>
     </div>
     <label style="margin-top:12px">Ghi chú<input id="siNote" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
+    <div id="siCancelConfirm" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid var(--red);border-radius:10px;background:#fef2f2;align-items:center;gap:8px;flex-wrap:wrap">
+      <span id="siCancelConfirmText" style="flex:1;color:#991b1b">Phiếu đang có mặt hàng chưa lưu. Bỏ phiếu này?</span>
+      <button type="button" class="btn btn-outline btn-sm" id="siCancelKeep">Tiếp tục nhập</button>
+      <button type="button" class="btn btn-danger btn-sm" id="siCancelDrop">Bỏ phiếu</button>
+    </div>
     <div class="modal-actions" style="align-items:center">
       <span id="siTotals" class="muted" style="margin-right:auto">0 mặt hàng · Tổng tiền: 0đ</span>
       <button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="button" class="btn btn-primary" id="siSave">Lưu phiếu nhập</button>
-    </div>`, "xl");
+    </div>`, "xl", { lock: true });
   const searchEl = $("#siSearch", card);
   const resultsEl = $("#siResults", card);
   const listEl = $("#siList", card);
   const emptyEl = $("#siEmpty", card);
   const totalsEl = $("#siTotals", card);
+  const cancelConfirmEl = $("#siCancelConfirm", card);
   function findProduct(id) { return DB.get().products.find((p) => p.id === id); }
   function renderTotals() {
     totalsEl.textContent = `${lines.length} mặt hàng · Tổng tiền: ${fmt(siVoucherTotals(lines))}đ`;
@@ -903,6 +919,7 @@ function openStockInVoucher() {
   }
   function renderList() {
     emptyEl.style.display = lines.length ? "none" : "";
+    cancelConfirmEl.style.display = "none";
     listEl.innerHTML = lines.map((l) => {
       const p = findProduct(l.productId);
       if (!p) return "";
@@ -967,7 +984,15 @@ function openStockInVoucher() {
     if (i >= 0) lines.splice(i, 1);
     renderList();
   });
-  $("#siCancel", card).onclick = () => closeModal();
+  // Nút Hủy: phiếu đã có dòng hàng thì hỏi xác nhận trong phiếu (không
+  // dùng cửa sổ xác nhận riêng vì nó sẽ thay thế phiếu đang mở).
+  $("#siCancel", card).onclick = () => {
+    if (!lines.length) { closeModal(); return; }
+    $("#siCancelConfirmText", card).textContent = `Phiếu đang có ${lines.length} mặt hàng chưa lưu. Bỏ phiếu này?`;
+    cancelConfirmEl.style.display = "flex";
+  };
+  $("#siCancelKeep", card).onclick = () => { cancelConfirmEl.style.display = "none"; };
+  $("#siCancelDrop", card).onclick = () => closeModal();
   $("#siSave", card).onclick = async () => {
     if (!lines.length) { notify("Chưa có mặt hàng nào trong phiếu."); return; }
     for (const l of lines) {
@@ -1385,7 +1410,7 @@ function openOrderDetail(o) {
   const card = openModal(`<h3>Hóa đơn ${esc(o.code)}</h3>
     <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${o.payment === "cash" ? "Tiền mặt" : o.payment === "transfer" ? "Chuyển khoản" : "Ghi nợ"} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <table class="tbl" style="min-width:0"><thead><tr><th>Sản phẩm</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
-    <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
+    <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.lotCode ? `<br><span class="psub">Lô ${esc(it.lotCode)}${it.lotExpiry ? ` · HSD ${fmtHSD(it.lotExpiry)}` : ""}</span>` : ""}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
     <div class="pos-summary" style="margin-top:12px">
       <div class="row"><span>Giảm giá hóa đơn</span><span>−${fmt(o.discountValue || 0)}đ</span></div>
       <div class="row"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}đ</span></div>
@@ -1415,10 +1440,13 @@ async function reverseOrderEffects(o) {
       // Giỏ combo: giỏ không có tồn riêng, hoàn lại kho từng thành phần.
       for (const c of it.components) {
         const cp = db.products.find((x) => x.id === c.productId);
-        if (cp) { cp.stock = (cp.stock || 0) + (c.qty || 0) * it.qty; await DB.put("products", cp); }
+        if (cp) { DB.restoreToLot(cp, null, (c.qty || 0) * it.qty); await DB.put("products", cp); }
       }
     } else {
-      p.stock = (p.stock || 0) + it.qty; await DB.put("products", p);
+      // Hoàn về đúng lô đã bán (đơn có ghi lotId); đơn cũ không ghi lô
+      // thì hoàn về lô hết hạn sớm nhất để tổng tồn các lô luôn khớp.
+      DB.restoreToLot(p, it.lotId || null, it.qty);
+      await DB.put("products", p);
     }
   }
   const s = orderStats(o);
