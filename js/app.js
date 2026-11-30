@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v56";
+const APP_VERSION = "v57";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -904,9 +904,12 @@ function siVoucherTotals(lines) {
 }
 function openStockInVoucher() {
   const db = DB.get();
-  const lines = []; // {productId, qty, cost, expiry}
+  const lines = []; // {productId, unit, qty, cost, expiry}
+  // Gợi ý đơn vị đã dùng trong cửa hàng cho ô đơn vị (gõ tay vẫn được).
+  const unitOptions = [...new Set(db.products.map((p) => String(p.unit || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const card = openModal(`<h3>📥 Nhập hàng — Phiếu nhập mới</h3>
     <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="width:100%">
+    <datalist id="siUnitList">${unitOptions.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>
     <div id="siResults"></div>
     <div style="margin-top:12px">
       <div id="siEmpty" class="muted" style="text-align:center;padding:18px;border:1px dashed var(--line);border-radius:10px">Chưa có mặt hàng nào — tìm ở trên rồi bấm vào mặt hàng để thêm vào phiếu.</div>
@@ -948,7 +951,8 @@ function openStockInVoucher() {
       return `<div class="si-row" data-id="${p.id}">
         <div class="si-main">
           <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
-          <label>Số lượng (${esc(p.unit)})<input type="number" class="si-qty" min="0" step="${compQtyStep(p.unit).step}" value="${l.qty}"></label>
+          <label>Đơn vị<input type="text" class="si-unit" list="siUnitList" value="${esc(l.unit || p.unit)}"></label>
+          <label>Số lượng<input type="number" class="si-qty" min="0" step="${compQtyStep(l.unit || p.unit).step}" value="${l.qty}"></label>
           <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
           <span class="si-amt num">${fmt(l.qty * l.cost)}đ</span>
           <button type="button" class="link-btn si-del" style="color:var(--red)" title="Bỏ khỏi phiếu">✕</button>
@@ -972,7 +976,7 @@ function openStockInVoucher() {
     }
     // Mặt hàng mới chọn lên ĐẦU danh sách để nhập số lượng ngay,
     // khỏi phải lướt xuống dưới tìm.
-    lines.unshift({ productId: p.id, qty: 1, cost: p.costPrice || 0, expiry: "", lot: "", hasHSD: false });
+    lines.unshift({ productId: p.id, unit: p.unit || "", qty: 1, cost: p.costPrice || 0, expiry: "", lot: "", hasHSD: false });
     renderList();
     searchEl.value = "";
     resultsEl.innerHTML = "";
@@ -997,6 +1001,12 @@ function openStockInVoucher() {
     const l = lines.find((x) => x.productId === row.dataset.id);
     if (!l) return;
     if (e.target.classList.contains("si-qty")) l.qty = parseFloat(e.target.value) || 0;
+    if (e.target.classList.contains("si-unit")) {
+      l.unit = e.target.value;
+      // Đổi đơn vị thì bước nhảy số lượng đổi theo (Kg -> 0,1; Hộp -> 1).
+      const qtyInput = row.querySelector(".si-qty");
+      if (qtyInput) qtyInput.step = compQtyStep(l.unit).step;
+    }
     if (e.target.classList.contains("si-cost")) {
       fmtMoneyField(e.target);
       l.cost = readMoneyField(e.target);
@@ -1044,26 +1054,34 @@ function openStockInVoucher() {
     for (const l of lines) {
       const p = findProduct(l.productId);
       if (!p) continue;
+      if (!String(l.unit || "").trim()) { notify(`Nhập đơn vị cho ${p.name}.`); return; }
       if (!(Number(l.qty) > 0)) { notify(`Nhập số lượng lớn hơn 0 cho ${p.name}.`); return; }
       if (Number(l.cost) < 0) { notify(`Giá nhập của ${p.name} không được âm.`); return; }
     }
     const total = siVoucherTotals(lines);
     const code = "PN" + Date.now().toString().slice(-6);
     const note = $("#siNote", card).value.trim();
+    const changedUnits = [];
     for (const l of lines) {
       const p = findProduct(l.productId);
       if (!p) continue;
+      // Sửa đơn vị ngay lúc nhập: đơn vị mới ghi đè lên mặt hàng.
+      const newUnit = String(l.unit || "").trim();
+      if (newUnit && newUnit !== p.unit) {
+        changedUnits.push(`${p.name} (${p.unit} → ${newUnit})`);
+        p.unit = newUnit;
+      }
       // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập
       // thường (cộng vào lô không HSD hoặc tồn thẳng như trước).
       const lotCode = siApplyStockIn(p, l.qty, l.hasHSD ? (l.expiry || null) : null, l.hasHSD ? (l.lot || "").trim() : "");
       await DB.put("products", p);
-      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
+      await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, unit: newUnit, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
     }
     // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
     // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
     DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
     closeModal(); renderProducts();
-    notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ`);
+    notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ${changedUnits.length ? `. Đổi đơn vị: ${changedUnits.slice(0, 3).join("; ")}${changedUnits.length > 3 ? ` và ${changedUnits.length - 3} mặt hàng khác` : ""}` : ""}`);
   };
   searchEl.focus();
 }
