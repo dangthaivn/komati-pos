@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v60";
+const APP_VERSION = "v61";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -867,6 +867,20 @@ function siApplyStockIn(p, qty, expiryDate, lotCode) {
     p.lots.push({ id: DB.uid("lo"), code: c, expiryDate: null, qty });
     DB.recalcStock(p);
     return c;
+  }
+  // Hàng chưa có lô nào nhưng lần nhập này có lô/HSD: tạo lô thật luôn để
+  // lúc bán chọn được lô ngay (trước đây chỉ tăng tồn + ghi HSD lên mặt
+  // hàng nên ô chọn lô ở Bán hàng không hiện). Tồn cũ (không rõ HSD) giữ
+  // trong 1 lô không HSD riêng để không mất số lượng.
+  const code = String(lotCode || "").trim();
+  if (expiryDate || code) {
+    const newLot = { id: DB.uid("lo"), code: code || "Lô 1", expiryDate: expiryDate || null, qty };
+    const lots = [newLot];
+    const oldStock = p.stock || 0;
+    if (oldStock > 0) lots.push({ id: DB.uid("lo"), code: nextLotCode({ lots }), expiryDate: null, qty: oldStock });
+    p.lots = lots;
+    DB.recalcStock(p);
+    return newLot.code;
   }
   p.stock = (p.stock || 0) + qty;
   if (expiryDate) p.expiryDate = expiryDate;
