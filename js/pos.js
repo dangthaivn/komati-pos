@@ -121,8 +121,9 @@ function renderPOS() {
   </button>`; }).join("") || `<p class="muted" style="grid-column:1/-1">Không có mặt hàng nào khớp tìm kiếm.</p>`;
   renderPosCart();
 }
-// Chọn lô date lúc bán (v55): mỗi dòng hàng ghi nhớ lô đã chọn (lotId);
-// mặc định là lô sắp hết hạn trước (FEFO) — đúng kiểu trừ kho hiện tại.
+// Chia số lượng theo từng lô (v63): mỗi dòng hàng ghi nhớ số lượng đã lấy
+// ở từng lô (lotQtys: {lotId: qty}); tổng dòng = tổng các lô. Mặc định lấy
+// ở lô sắp hết hạn trước (FEFO) — đúng kiểu trừ kho hiện tại.
 function lotOf(p, lotId) {
   if (!p || !lotId) return null;
   return ((p.lots || []).find((l) => l.id === lotId)) || null;
@@ -135,21 +136,77 @@ function lotCodeOf(p, lotId) {
   const lot = lotOf(p, lotId);
   return lot ? lot.code : "";
 }
-// Ô chọn lô date dưới dòng hàng: mã lô + HSD + số lượng còn của lô đó.
-function lotPickHTML(it, i) {
+function lotQtyAllocated(it, lotId) {
+  return (it.lotQtys && it.lotQtys[lotId]) ? fmtQty(it.lotQtys[lotId]) : 0;
+}
+function lotQtyAvail(p, it, lotId) {
+  // Số còn có thể lấy thêm ở lô này = tồn lô − đã lấy ở dòng này.
+  return fmtQty(lotQtyOf(p, lotId) - lotQtyAllocated(it, lotId));
+}
+function lotQtyTotal(p) {
+  return ((p && p.lots) || []).reduce((s, l) => s + (parseFloat(l.qty) || 0), 0);
+}
+function syncLotQty(it) {
+  // Tổng dòng = tổng số lượng các lô (hàng có lô); hàng không lô giữ nguyên.
+  if (!it.lotQtys) return;
+  it.qty = fmtQty(Object.values(it.lotQtys).reduce((s, q) => s + (parseFloat(q) || 0), 0));
+}
+function sortedLots(p) {
+  // Các lô xếp theo HSD sớm trước (lô không HSD xếp sau cùng).
+  return ((p && p.lots) || []).slice().sort((a, b) => String(a.expiryDate || "9999").localeCompare(String(b.expiryDate || "9999")));
+}
+function allocFEFO(p, it, total) {
+  // Chia tổng số lượng cần bán theo FEFO: lấp đầy lô HSD sớm trước, lô
+  // sau chỉ lấy phần còn thiếu. Vượt tổng tồn các lô thì lấy hết.
+  const q = {};
+  let left = fmtQty(total);
+  for (const l of sortedLots(p)) {
+    if (left <= 0) break;
+    const take = Math.min(parseFloat(l.qty) || 0, left);
+    if (take > 0) q[l.id] = fmtQty(take);
+    left = fmtQty(left - take);
+  }
+  it.lotQtys = q;
+  syncLotQty(it);
+  return it.qty;
+}
+// Ô số lượng từng lô dưới dòng hàng: mỗi lô 1 dòng nhỏ — mã lô + HSD +
+// số còn lấy được, kèm ô nhập số lượng lấy ở lô đó (VD: Lô 1 lấy 2,
+// Lô 2 lấy 1).
+function lotQtyHTML(it, i) {
   if (it.isBundle) return "";
   const p = DB.get().products.find((x) => x.id === it.productId);
-  const lots = ((p && p.lots) || []).filter((l) => (parseFloat(l.qty) || 0) > 0);
+  if (!p || !Array.isArray(p.lots) || !p.lots.length) return "";
+  const lots = sortedLots(p).filter((l) => (parseFloat(l.qty) || 0) > 0 || lotQtyAllocated(it, l.id) > 0);
   if (!lots.length) return "";
-  return `<div class="lot-pick"><span>Lô date</span><select data-lot="${i}">${lots.map((l) => `<option value="${l.id}" ${l.id === it.lotId ? "selected" : ""}>${esc(l.code)} · HSD ${fmtHSD(l.expiryDate)} · Còn ${fmtQty(l.qty)} ${esc(it.unit)}</option>`).join("")}</select></div>`;
+  const step = compQtyStep(it.unit).step;
+  return `<div class="lot-qtys">${lots.map((l) => {
+    const al = lotQtyAllocated(it, l.id);
+    return `<div class="lot-qty-row"><span>${esc(l.code)} · HSD ${fmtHSD(l.expiryDate)} · Còn ${fmtQty(lotQtyAvail(p, it, l.id))} ${esc(it.unit)}</span>
+      <span class="qty-group qty-group-sm">
+        <button class="qty-btn" data-lotdec="${i}:${l.id}" type="button">−</button>
+        <input class="qty-input qty-input-sm" data-lotqty="${i}:${l.id}" type="number" min="0" step="${step}" value="${fmtQty(al)}">
+        <button class="qty-btn" data-lotinc="${i}:${l.id}" type="button">+</button>
+      </span></div>`;
+  }).join("")}</div>`;
 }
 function renderPosCart() {
   const box = $("#posLines");
+  // Dòng hàng có lô luôn có lotQtys: dòng chưa có thì chia số lượng hiện
+  // tại theo FEFO (VD: dòng thêm từ trước khi có lô).
+  for (const it of posCart) {
+    if (it.isBundle || it.lotQtys) continue;
+    const p = DB.get().products.find((x) => x.id === it.productId);
+    if (p && Array.isArray(p.lots) && p.lots.length) {
+      it.lotQtys = {};
+      if (it.qty > 0) allocFEFO(p, it, it.qty);
+    }
+  }
   box.innerHTML = posCart.map((it, i) => `<div class="pos-line">
     <div class="ln-top"><span><b>${esc(it.name)}</b>${it.isBundle ? ` <span class="badge badge-blue">Combo</span>` : ""}<br><span class="muted">${fmt(it.price)}đ / ${esc(it.unit)}</span></span>
     <b>${fmt(Math.max(0, it.price * it.qty - (it.discount || 0)))}đ</b></div>
     ${it.isBundle ? `<div class="bundle-comps">${(it.components || []).map((c, j) => `<div class="bundle-comp"><span>↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span><b class="comp-amt">${fmt(compAmount(c))}đ</b><button class="btn btn-ghost btn-sm" data-comp-rm="${i}:${j}" type="button" style="color:var(--red)">✕</button></div>`).join("")}<button class="btn btn-outline btn-sm" data-comp-add="${i}" type="button">＋ Thêm thành phần</button>${(it.components || []).length ? `<div class="bundle-total"><span>TỔNG</span><b>${fmt(bundleCompsTotal(it))}đ</b></div>` : ""}</div>` : ""}
-    ${lotPickHTML(it, i)}
+    ${lotQtyHTML(it, i)}
     <div class="ln-ctl">
       <span class="qty-group">
         <button class="qty-btn" data-i="${i}" data-d="-1" type="button">−</button>
@@ -237,17 +294,28 @@ function addProductToCart(p) {
   const ex = posCart.find((it) => it.productId === p.id && it.unit === p.unit);
   if (ex) {
     // Giỏ combo không có tồn riêng nên không giới hạn số lượng theo tồn.
-    // Hàng có lô: giới hạn theo lô đã chọn, không trừ sang lô khác.
+    // Hàng có lô: +1 vào lô HSD sớm nhất còn hàng (FEFO), không trừ sang
+    // lô khác; hết cả các lô thì báo.
     if (!p.isBundle) {
-      const cap = ex.lotId ? lotQtyOf(p, ex.lotId) : (p.stock || 0);
-      if (ex.qty + 1 > cap) { notify(ex.lotId ? `Lô ${lotCodeOf(p, ex.lotId)} chỉ còn ${fmtQty(cap)} ${p.unit}. Đổi lô khác hoặc giảm số lượng.` : `Chỉ còn ${p.stock} ${p.unit} trong kho.`); return false; }
+      if (ex.lotQtys) {
+        const target = sortedLots(p).find((l) => lotQtyAvail(p, ex, l.id) > 0);
+        if (!target) { notify(`"${p.name}" đã hết hàng ở các lô.`); return false; }
+        ex.lotQtys[target.id] = fmtQty(lotQtyAllocated(ex, target.id) + 1);
+        syncLotQty(ex);
+      } else {
+        if (ex.qty + 1 > (p.stock || 0)) { notify(`Chỉ còn ${p.stock} ${p.unit} trong kho.`); return false; }
+        ex.qty = fmtQty(ex.qty + 1);
+      }
+    } else {
+      ex.qty = fmtQty(ex.qty + 1);
     }
-    ex.qty = fmtQty(ex.qty + 1);
   } else {
     if (!p.isBundle && p.stock < 1) { notify(`"${p.name}" đã hết hàng.`); return false; }
-    // Dòng mới: mặc định chọn lô sắp hết hạn trước (FEFO).
+    // Dòng mới: mặc định lấy 1 ở lô sắp hết hạn trước (FEFO).
     const lot = DB.fefoLot(p);
-    posCart.push({ productId: p.id, name: p.name, unit: p.unit, qty: 1, price: p.price, costPrice: p.costPrice, discount: 0, isBundle: !!p.isBundle, components: [], lotId: lot ? lot.id : null });
+    const line = { productId: p.id, name: p.name, unit: p.unit, qty: 1, price: p.price, costPrice: p.costPrice, discount: 0, isBundle: !!p.isBundle, components: [] };
+    if (!p.isBundle && lot) line.lotQtys = { [lot.id]: 1 };
+    posCart.push(line);
   }
   renderPosCart();
   return true;
@@ -270,20 +338,64 @@ $("#posLines").addEventListener("click", (e) => {
   if (q) {
     const it = posCart[+q.dataset.i];
     const p = DB.get().products.find((x) => x.id === it.productId);
-    it.qty = fmtQty(it.qty + +q.dataset.d);
-    // Giỏ combo không có tồn riêng: không giới hạn số lượng theo tồn kho.
-    // Hàng có lô: giới hạn theo lô đã chọn, không trừ sang lô khác.
-    if (!it.isBundle) {
-      const cap = (it.lotId && p) ? lotQtyOf(p, it.lotId) : (p ? p.stock : 99);
-      if (it.qty > cap) {
-        notify((it.lotId && p) ? `Lô ${lotCodeOf(p, it.lotId)} chỉ còn ${fmtQty(cap)} ${p.unit}. Đổi lô khác hoặc giảm số lượng.` : `Chỉ còn ${p ? p.stock : 99} ${p ? p.unit : ""} trong kho.`);
-        it.qty = fmtQty(cap);
+    if (!it.isBundle && it.lotQtys && p) {
+      // Hàng chia theo lô: + thì lấy thêm 1 ở lô HSD sớm nhất còn hàng;
+      // − thì bớt 1 ở lô HSD muộn nhất đang lấy.
+      if (+q.dataset.d > 0) {
+        const target = sortedLots(p).find((l) => lotQtyAvail(p, it, l.id) > 0);
+        if (!target) { notify(`"${it.name}" đã hết hàng ở các lô.`); renderPosCart(); return; }
+        it.lotQtys[target.id] = fmtQty(lotQtyAllocated(it, target.id) + 1);
+      } else {
+        const target = sortedLots(p).reverse().find((l) => lotQtyAllocated(it, l.id) > 0);
+        if (target) {
+          const v = fmtQty(lotQtyAllocated(it, target.id) - 1);
+          if (v <= 0) delete it.lotQtys[target.id];
+          else it.lotQtys[target.id] = v;
+        }
+      }
+      syncLotQty(it);
+    } else {
+      it.qty = fmtQty(it.qty + +q.dataset.d);
+      // Giỏ combo không có tồn riêng: không giới hạn số lượng theo tồn kho.
+      if (!it.isBundle) {
+        const cap = p ? p.stock : 99;
+        if (it.qty > cap) {
+          notify(`Chỉ còn ${p ? p.stock : 99} ${p ? p.unit : ""} trong kho.`);
+          it.qty = fmtQty(cap);
+        }
       }
     }
     // Số lượng nhỏ nhất là 0: bấm − ở 1 thì về 0 và giữ dòng hàng lại,
     // bấm − tiếp vẫn là 0, không xóa hàng khỏi hóa đơn.
     if (it.qty < 0) it.qty = 0;
     if (it.qty === 0) it.discount = 0;
+    renderPosCart(); return;
+  }
+  const li = e.target.closest("[data-lotinc]");
+  if (li) {
+    const [ci, lotId] = li.dataset.lotinc.split(":");
+    const it = posCart[+ci];
+    const p = DB.get().products.find((x) => x.id === it.productId);
+    const step = parseFloat(compQtyStep(it.unit).step);
+    const cur = lotQtyAllocated(it, lotId);
+    const cap = lotQtyOf(p, lotId);
+    if (fmtQty(cur + step) > fmtQty(cap)) { notify(`Lô ${lotCodeOf(p, lotId)} chỉ còn ${fmtQty(cap)} ${it.unit}.`); renderPosCart(); return; }
+    if (!it.lotQtys) it.lotQtys = {};
+    it.lotQtys[lotId] = fmtQty(cur + step);
+    syncLotQty(it);
+    renderPosCart(); return;
+  }
+  const ld = e.target.closest("[data-lotdec]");
+  if (ld) {
+    const [ci, lotId] = ld.dataset.lotdec.split(":");
+    const it = posCart[+ci];
+    const step = parseFloat(compQtyStep(it.unit).step);
+    const cur = lotQtyAllocated(it, lotId);
+    const v = fmtQty(cur - step);
+    if (!it.lotQtys) it.lotQtys = {};
+    if (v <= 0) delete it.lotQtys[lotId];
+    else it.lotQtys[lotId] = v;
+    syncLotQty(it);
     renderPosCart(); return;
   }
   const ca = e.target.closest("[data-comp-add]");
@@ -299,22 +411,23 @@ $("#posLines").addEventListener("click", (e) => {
   const dc = e.target.closest("[data-disc]");
   if (dc) { openItemDiscountModal(+dc.dataset.disc); return; }
 });
-// Đổi lô date và nhập trực tiếp số lượng (kể cả số lẻ từng gam, VD 2.366 Kg).
+// Nhập trực tiếp số lượng từng lô và số lượng chung của dòng (kể cả số lẻ
+// từng gam, VD 2.366 Kg). Gõ tổng dòng thì chia lại theo FEFO.
 $("#posLines").addEventListener("change", (e) => {
-  const sel = e.target.closest("[data-lot]");
-  if (sel) {
-    const it = posCart[+sel.dataset.lot];
+  const lq = e.target.closest("[data-lotqty]");
+  if (lq) {
+    const [ci, lotId] = lq.dataset.lotqty.split(":");
+    const it = posCart[+ci];
     const p = DB.get().products.find((x) => x.id === it.productId);
-    it.lotId = sel.value || null;
-    // Đổi sang lô ít hàng hơn số lượng đang bán: báo rõ và chỉnh số lượng
-    // về đúng số còn của lô đó (không tự trừ sang lô khác trong im lặng).
-    if (!it.isBundle && p && it.lotId) {
-      const cap = lotQtyOf(p, it.lotId);
-      if (fmtQty(it.qty) > fmtQty(cap)) {
-        notify(`Lô ${lotCodeOf(p, it.lotId)} chỉ còn ${fmtQty(cap)} ${p.unit} — đã chỉnh số lượng về ${fmtQty(cap)}.`);
-        it.qty = fmtQty(cap);
-      }
-    }
+    let v = parseFloat(lq.value);
+    if (isNaN(v) || v < 0) v = 0;
+    const cap = lotQtyOf(p, lotId);
+    if (v > cap) { notify(`Lô ${lotCodeOf(p, lotId)} chỉ còn ${fmtQty(cap)} ${it.unit}.`); v = cap; }
+    if (!it.lotQtys) it.lotQtys = {};
+    if (fmtQty(v) <= 0) delete it.lotQtys[lotId];
+    else it.lotQtys[lotId] = fmtQty(v);
+    syncLotQty(it);
+    if (it.qty === 0) it.discount = 0;
     renderPosCart();
     return;
   }
@@ -325,10 +438,19 @@ $("#posLines").addEventListener("change", (e) => {
   let v = parseFloat(inp.value);
   if (isNaN(v) || v < 0) v = 0;
   if (!it.isBundle && p) {
-    const cap = it.lotId ? lotQtyOf(p, it.lotId) : p.stock;
-    if (v > cap) { notify(it.lotId ? `Lô ${lotCodeOf(p, it.lotId)} chỉ còn ${fmtQty(cap)} ${p.unit}. Đổi lô khác hoặc giảm số lượng.` : `Chỉ còn ${p.stock} ${p.unit} trong kho.`); v = cap; }
+    if (it.lotQtys) {
+      // Hàng chia theo lô: gõ tổng thì chia lại theo FEFO, tối đa bằng
+      // tổng tồn các lô.
+      const total = lotQtyTotal(p);
+      if (v > total) { notify(`Chỉ còn ${fmtQty(total)} ${p.unit} trong kho (cộng các lô).`); v = total; }
+      allocFEFO(p, it, v);
+    } else {
+      if (v > (p.stock || 0)) { notify(`Chỉ còn ${p.stock} ${p.unit} trong kho.`); v = p.stock; }
+      it.qty = fmtQty(v);
+    }
+  } else {
+    it.qty = fmtQty(v);
   }
-  it.qty = fmtQty(v);
   if (it.qty === 0) it.discount = 0;
   renderPosCart();
 });
@@ -589,15 +711,18 @@ async function saveOrder(printAfter) {
     return;
   }
   // Kiểm tra tồn kho lần cuối (giỏ combo không có tồn riêng — kho thành
-  // phần đã kiểm ở trên nên bỏ qua dòng giỏ ở đây). Hàng có lô: kiểm theo
-  // đúng lô đã chọn, thiếu thì báo rõ — không tự trừ sang lô khác.
+  // phần đã kiểm ở trên nên bỏ qua dòng giỏ ở đây). Hàng chia theo lô:
+  // kiểm từng lô đã lấy, lô nào thiếu thì báo rõ — không tự trừ sang
+  // lô khác.
   for (const it of sell) {
     if (it.isBundle) continue;
     const p = db.products.find((x) => x.id === it.productId);
     if (!p) { notify(`"${it.name}" không đủ tồn kho.`); return; }
-    if (it.lotId) {
-      const lq = lotQtyOf(p, it.lotId);
-      if (fmtQty(it.qty) > fmtQty(lq)) { notify(`"${it.name}" — lô ${lotCodeOf(p, it.lotId)} chỉ còn ${fmtQty(lq)} ${p.unit}, cần bán ${fmtQty(it.qty)} ${p.unit}. Đổi lô khác hoặc giảm số lượng.`); return; }
+    if (it.lotQtys && Object.keys(it.lotQtys).length) {
+      for (const [lotId, q] of Object.entries(it.lotQtys)) {
+        const lq = lotQtyOf(p, lotId);
+        if (fmtQty(q) > fmtQty(lq)) { notify(`"${it.name}" — lô ${lotCodeOf(p, lotId)} chỉ còn ${fmtQty(lq)} ${p.unit}, cần bán ${fmtQty(q)} ${p.unit}. Giảm số lượng ở lô đó rồi lưu lại.`); return; }
+      }
     } else if (it.qty > (p.stock || 0)) { notify(`"${it.name}" không đủ tồn kho.`); return; }
   }
   const order = {
@@ -606,11 +731,19 @@ async function saveOrder(printAfter) {
     customerName: posCustomer ? posCustomer.name : "Khách lẻ",
     items: sell.map((it) => {
       const base = { productId: it.productId, name: it.name, unit: it.unit, qty: it.qty, price: it.price, discount: it.discount || 0 };
-      // Chốt lô đã bán vào đơn để xem lại đơn và hủy/trả hàng hoàn đúng lô.
-      if (it.lotId) {
-        const lot = lotOf(db.products.find((x) => x.id === it.productId), it.lotId);
-        base.lotId = it.lotId;
-        if (lot) { base.lotCode = lot.code; base.lotExpiry = lot.expiryDate || null; }
+      // Chốt các lô đã bán vào đơn để xem lại đơn và hủy/trả hàng hoàn
+      // đúng từng lô. Lô HSD sớm nhất giữ ở trường cũ (lotId/lotCode/
+      // lotExpiry) để đơn cũ/mới đều đọc được.
+      if (it.lotQtys && Object.keys(it.lotQtys).length) {
+        const p = db.products.find((x) => x.id === it.productId);
+        base.lots = Object.entries(it.lotQtys).map(([lotId, q]) => {
+          const lot = lotOf(p, lotId);
+          return { lotId, lotCode: lot ? lot.code : "", lotExpiry: lot ? (lot.expiryDate || null) : null, qty: fmtQty(q) };
+        });
+        base.lots.sort((a, b) => String(a.lotExpiry || "9999").localeCompare(String(b.lotExpiry || "9999")));
+        base.lotId = base.lots[0].lotId;
+        base.lotCode = base.lots[0].lotCode;
+        base.lotExpiry = base.lots[0].lotExpiry;
       }
       if (it.isBundle) {
         // Chốt thành phần + giá vốn 1 giỏ vào đơn (để hóa đơn in chỉ hiện
@@ -638,9 +771,10 @@ async function saveOrder(printAfter) {
       continue;
     }
     const p = db.products.find((x) => x.id === it.productId);
-    // Hàng có lô: chỉ trừ đúng lô đã chọn; hàng không lô: trừ FEFO như cũ.
-    if (it.lotId) DB.deductFromLot(p, it.lotId, it.qty);
-    else DB.deductFromLots(p, it.qty);
+    // Hàng chia theo lô: trừ đúng từng lô đã lấy; hàng không lô: trừ FEFO như cũ.
+    if (it.lotQtys && Object.keys(it.lotQtys).length) {
+      for (const [lotId, q] of Object.entries(it.lotQtys)) DB.deductFromLot(p, lotId, q);
+    } else DB.deductFromLots(p, it.qty);
     await DB.put("products", p);
   }
   if (posCustomer) {

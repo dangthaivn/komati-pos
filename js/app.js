@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v62";
+const APP_VERSION = "v63";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1548,7 +1548,7 @@ function openOrderDetail(o) {
   const card = openModal(`<h3>Hóa đơn ${esc(o.code)}</h3>
     <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${o.payment === "cash" ? "Tiền mặt" : o.payment === "transfer" ? "Chuyển khoản" : "Ghi nợ"} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <table class="tbl" style="min-width:0"><thead><tr><th>Sản phẩm</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
-    <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.lotCode ? `<br><span class="psub">Lô ${esc(it.lotCode)}${it.lotExpiry ? ` · HSD ${fmtHSD(it.lotExpiry)}` : ""}</span>` : ""}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
+    <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.lots && it.lots.length ? `<br><span class="psub">${it.lots.map((l) => `Lô ${esc(l.lotCode)}${l.lotExpiry ? ` · HSD ${fmtHSD(l.lotExpiry)}` : ""} × ${fmtQty(l.qty)}`).join("; ")}</span>` : (it.lotCode ? `<br><span class="psub">Lô ${esc(it.lotCode)}${it.lotExpiry ? ` · HSD ${fmtHSD(it.lotExpiry)}` : ""}</span>` : "")}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
     <div class="pos-summary" style="margin-top:12px">
       <div class="row"><span>Giảm giá hóa đơn</span><span>−${fmt(o.discountValue || 0)}đ</span></div>
       <div class="row"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}đ</span></div>
@@ -1581,9 +1581,14 @@ async function reverseOrderEffects(o) {
         if (cp) { DB.restoreToLot(cp, null, (c.qty || 0) * it.qty); await DB.put("products", cp); }
       }
     } else {
-      // Hoàn về đúng lô đã bán (đơn có ghi lotId); đơn cũ không ghi lô
-      // thì hoàn về lô hết hạn sớm nhất để tổng tồn các lô luôn khớp.
-      DB.restoreToLot(p, it.lotId || null, it.qty);
+      // Hoàn về đúng từng lô đã bán (đơn mới ghi mảng lots); đơn cũ chỉ
+      // ghi 1 lô (lotId) thì hoàn về lô đó; đơn rất cũ không ghi lô thì
+      // hoàn về lô hết hạn sớm nhất để tổng tồn các lô luôn khớp.
+      if (it.lots && it.lots.length) {
+        for (const l of it.lots) DB.restoreToLot(p, l.lotId || null, l.qty);
+      } else {
+        DB.restoreToLot(p, it.lotId || null, it.qty);
+      }
       await DB.put("products", p);
     }
   }
