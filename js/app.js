@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v66";
+const APP_VERSION = "v67";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -452,9 +452,11 @@ function checkExpiry() {
         : `${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`;
     const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${p.stock} ${esc(p.unit)})`;
     box.hidden = false;
-    box.innerHTML = `⚠️ <b>${title}:</b> ` +
+    // Điện thoại: chỉ hiện tên + trạng thái + tồn kho — phần đếm nhóm và
+    // câu nhắc cuối được ẩn bằng CSS (v67), khung/màu/chữ giữ nguyên.
+    box.innerHTML = `⚠️ <span class="expiry-lead"><b>${title}:</b> </span>` +
       [...expired, ...soon].map(item).join("; ") +
-      (soon.length ? `. Vui lòng thanh lý trước hạn.` : `. Vui lòng kiểm tra và xử lý sớm.`);
+      `<span class="expiry-tail">${soon.length ? ". Vui lòng thanh lý trước hạn." : ". Vui lòng kiểm tra và xử lý sớm."}</span>`;
   } else box.hidden = true;
 }
 // ---- Bảng thông báo khi bấm chuông (v66) ----
