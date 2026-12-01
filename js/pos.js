@@ -861,8 +861,25 @@ function openScanModal(onCode, hint) {
     <p class="muted">${esc(hint || "Đưa mã vạch trên bao bì vào khung hình, app sẽ tự nhận mã và thêm hàng vào hóa đơn.")}</p>
     <div id="scanReader" style="width:100%;border-radius:8px;overflow:hidden;background:#000"></div>
     <p class="muted" id="scanStatus">Đang mở camera…</p>
+    <div style="margin-top:10px">
+      <label class="muted" style="font-size:13px">Hoặc nhập mã bằng tay (khi camera đọc không ra, VD: lon tròn, mã bị cong)</label>
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <input id="scanManualCode" type="text" autocomplete="off" placeholder="VD: 8997212800295" style="flex:1">
+        <button type="button" class="btn btn-primary" id="scanManualAdd">Thêm</button>
+      </div>
+    </div>
     <div class="modal-actions"><button type="button" class="btn btn-outline" id="scanClose">Đóng</button></div>`);
   $("#scanClose", card).onclick = () => { stopScan(); closeModal(); };
+  const addManualCode = () => {
+    const code = ($("#scanManualCode", card).value || "").trim();
+    if (!code) { notify("Nhập mã vạch trước đã."); return; }
+    if (scanDone) return;
+    scanDone = true;
+    stopScan(); closeModal();
+    (onCode || handleScannedCode)(code);
+  };
+  $("#scanManualAdd", card).onclick = addManualCode;
+  $("#scanManualCode", card).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addManualCode(); } });
   const scanner = new Html5Qrcode("scanReader");
   scanObj = scanner;
   const formats = (typeof Html5QrcodeSupportedFormats !== "undefined") ? [
@@ -871,7 +888,17 @@ function openScanModal(onCode, hint) {
     Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
     Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.ITF,
     Html5QrcodeSupportedFormats.CODABAR] : undefined;
-  scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 260, height: 140 }, formatsToSupport: formats },
+  // v78-dev: khung quét cũ 260x140 cố định quá nhỏ so với khung hình trên
+  // điện thoại — bộ giải mã chỉ nhìn trong khung nên chỉ thấy một đoạn giữa
+  // của mã vạch, không đọc được (lỗi Sếp gặp với lon Kẹo Foxs 8997212800295).
+  // Khung giờ rộng gần hết màn hình, fps và độ phân giải tăng lên để đọc
+  // được mã trên lon tròn / mã hơi nghiêng / thiếu sáng.
+  scanner.start({ facingMode: "environment" }, {
+    fps: 30,
+    qrbox: (w, h) => ({ width: Math.floor(w * 0.92), height: Math.floor(Math.min(h * 0.30, 220)) }),
+    videoConstraints: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+    formatsToSupport: formats },
     (code) => {
       if (scanDone) return;
       scanDone = true;
@@ -879,7 +906,10 @@ function openScanModal(onCode, hint) {
       (onCode || handleScannedCode)(code);
     },
     () => { /* quét chưa ra mã — bỏ qua, vẫn quét tiếp */ }
-  ).catch((err) => {
+  ).then(() => {
+    const st = $("#scanStatus");
+    if (st) st.textContent = "Đang quét… Đưa mã vạch vào khung hình, giữ thẳng và đủ sáng.";
+  }).catch((err) => {
     const st = $("#scanStatus");
     if (!st) return;
     const msg = String(err || "");
