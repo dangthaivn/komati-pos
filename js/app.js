@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v88";
+const APP_VERSION = "v89";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -39,9 +39,10 @@ function findProductByCode(db, code, excludeId) {
 }
 
 /* ---------- Modal dùng chung ---------- */
-// Modal đã khóa: bấm ra ngoài nền hoặc phím Esc cũng KHÔNG đóng — chỉ nút
-// Lưu/Hủy/Đóng trong cửa sổ mới thoát được. Trước đây bấm ra ngoài là
-// mất cửa sổ cùng dữ liệu đang nhập dở, nên giờ khóa hẳn cho mọi cửa sổ.
+// Modal khóa bấm ra ngoài nền: click ra ngoài KHÔNG đóng — chỉ nút
+// Lưu/Hủy/Đóng trong cửa sổ mới thoát được, để đang nhập dở mà lỡ bấm
+// ra ngoài thì không mất cửa sổ và dữ liệu trên đó. Phím Esc vẫn thoát
+// được (theo ý Sếp 01/12).
 function openModal(html, wide = false) {
   const m = $("#modal"), card = $("#modalCard");
   card.className = "modal-card" + (wide === "xl" ? " xl" : wide ? " wide" : "");
@@ -53,6 +54,7 @@ function openModal(html, wide = false) {
   return card;
 }
 function closeModal() { document.body.classList.remove("modal-open"); $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
 function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
   return new Promise((resolve) => {
     const card = openModal(`<h3>${esc(title)}</h3><p style="color:#475569;line-height:1.5">${esc(text)}</p>
