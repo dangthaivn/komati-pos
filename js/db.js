@@ -269,12 +269,17 @@ const DB = (() => {
   function get() { return store; }
   function save() { if (fs) { /* Firestore: ghi theo từng collection khi thay đổi (xem put/remove) */ } else saveDemo(); }
   async function put(coll, item) {
+    // Ghi Firestore TRƯỚC rồi mới cập nhật store cục bộ: trước đây store
+    // cập nhật trước nên lưu hỏng thì món vẫn hiện tới khi tải lại trang,
+    // và bấm Lưu lại thì mã tự sinh đổi khác nên sinh trùng. Hết thời gian
+    // chờ 15 giây thì báo lỗi để nút Lưu được mở lại (như lúc tải dữ liệu).
+    if (fs) await withTimeout(saveToFirestore(coll, item), 15000, "Lưu lên máy chủ quá lâu (15 giây). Kiểm tra mạng rồi thử lại.");
     const arr = store[coll];
     if (Array.isArray(arr)) {
       const i = arr.findIndex((x) => x.id === item.id);
       if (i >= 0) arr[i] = item; else arr.push(item);
     } else if (coll === "settings") store.settings = item;
-    if (fs) await saveToFirestore(coll, item); else saveDemo();
+    if (!fs) saveDemo();
   }
   async function remove(coll, id) {
     const arr = store[coll];

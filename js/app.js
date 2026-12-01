@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v85";
+const APP_VERSION = "v86";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -717,6 +717,32 @@ function productFormHTML(p) {
     </div>
   </form>`;
 }
+// Nén ảnh hàng hóa trước khi lưu: ảnh chụp điện thoại vài MB mà lưu nguyên
+// dạng base64 sẽ vượt giới hạn 1 MiB/document của Firestore nên set() bị
+// từ chối — đó là lý do lưu hàng hóa hay báo lỗi. Thu về tối đa 800px,
+// JPEG 0.8 (thường dưới 200KB); nền trắng lót dưới ảnh trong suốt.
+function compressImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", 0.8));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh.")); };
+    img.src = url;
+  });
+}
 function openProductForm(p) {
   const card = openModal(productFormHTML(p), true);
   let imageData = p?.image || "";
@@ -868,11 +894,20 @@ function openProductForm(p) {
   };
   codeInput.addEventListener("change", showCodeDup);
   $("#productImageBtn", card).onclick = () => $("#productImageInput", card).click();
-  $("#productImageInput", card).onchange = (e) => {
+  $("#productImageInput", card).onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { imageData = r.result; $("#productImageName", card).textContent = f.name; drawImagePreview(); };
-    r.readAsDataURL(f);
+    try {
+      const dataUrl = await compressImageFile(f);
+      // Ảnh sau nén vẫn quá lớn thì không nhận (document Firestore giới
+      // hạn 1 MiB; để dư chỗ cho các trường khác nên chặn ở 700KB).
+      if (dataUrl.length > 700 * 1024) { notify("Ảnh quá lớn, chọn ảnh nhỏ hơn (ảnh sau khi nén vẫn trên 700KB)."); return; }
+      imageData = dataUrl;
+      $("#productImageName", card).textContent = f.name;
+      drawImagePreview();
+    } catch (err) {
+      console.error("Nén ảnh thất bại:", err);
+      notify("Không đọc được ảnh này, chọn ảnh khác.");
+    }
   };
   $("#addCategoryBtn", card).onclick = async () => {
     const name = prompt("Tên nhóm hàng mới:");
@@ -947,11 +982,15 @@ function openProductForm(p) {
       closeModal(); renderProducts();
       notify(`Đã lưu hàng hóa "${item.name}".`);
     } catch (err) {
-      // Lưu dở (mất mạng...): mở nút lại để thử lại, form vẫn còn.
+      // Lưu dở: mở nút lại để thử lại, form vẫn còn. Ghi rõ lỗi thật ra
+      // console và hiện luôn trong thông báo để biết là lỗi mạng, lỗi
+      // quyền hay ảnh quá lớn — trước đây chỉ báo chung "kiểm tra mạng"
+      // nên không ai biết lỗi thật là gì.
       pfSaving = false;
       saveBtn.disabled = false; cancelBtn.disabled = false;
       saveBtn.textContent = saveText;
-      notify("Lưu hàng hóa chưa xong, kiểm tra mạng rồi bấm Lưu lại.");
+      console.error("Lưu hàng hóa thất bại:", err);
+      notify(`Lưu hàng hóa chưa xong (${(err && err.message) || "lỗi không rõ"}). Kiểm tra mạng rồi bấm Lưu lại.`);
     }
   };
 }
