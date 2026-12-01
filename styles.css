@@ -249,6 +249,10 @@ body.modal-open { overflow: hidden; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 8px; }
 .perm-grid label { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; margin: 4px 0 !important; }
 .file-row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+/* Xem trước ảnh hàng hóa trong form + nút ✕ xóa ảnh. */
+.pf-img-prev { position: relative; display: inline-block; }
+.pf-img-prev img { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.pf-img-prev button { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%; border: none; background: var(--red); color: #fff; font-size: 12px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
 .logo-preview { width: 56px; height: 56px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
 /* Nút X nằm ngay góc trên-phải ảnh logo vừa tải lên, bấm để xóa ảnh. */
 .logo-preview-wrap { position: relative; display: inline-block; }

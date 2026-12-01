@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v82";
+const APP_VERSION = "v83";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -681,6 +681,7 @@ function productFormHTML(p) {
       <span id="productImageName" class="muted">${p?.image ? "Đã có ảnh" : "Chưa có ảnh"}</span></span>
       <input type="hidden" name="image" value="">
     </label>
+    <div id="productImagePrev" style="margin-top:6px"></div>
     <div class="form-row">
       <label>Giá vốn<input name="costPrice" type="text" inputmode="numeric" required value="${p?.costPrice != null ? fmt(p.costPrice) : ""}"></label>
       <label>Giá bán<input name="price" type="text" inputmode="numeric" required value="${p?.price != null ? fmt(p.price) : ""}"></label>
@@ -719,6 +720,22 @@ function productFormHTML(p) {
 function openProductForm(p) {
   const card = openModal(productFormHTML(p), true);
   let imageData = p?.image || "";
+  // Xem trước ảnh + nút ✕ để xóa ảnh (tải nhầm thì bấm ✕ rồi chọn ảnh
+  // mới). Khung xem trước đặt ngoài <label> để bấm ✕ không vô tình mở
+  // lại hộp chọn file.
+  function drawImagePreview() {
+    $("#productImagePrev", card).innerHTML = imageData
+      ? `<span class="pf-img-prev"><img src="${esc(imageData)}" alt="Ảnh hàng hóa"><button type="button" id="productImageRemove" title="Xóa ảnh">✕</button></span>`
+      : "";
+    const rm = $("#productImageRemove", card);
+    if (rm) rm.onclick = () => {
+      imageData = "";
+      $("#productImageInput", card).value = "";
+      $("#productImageName", card).textContent = "Chưa có ảnh";
+      drawImagePreview();
+    };
+  }
+  drawImagePreview();
   let formLots = (p?.lots || []).map((l) => ({ ...l }));
   const unitVal = () => (card.querySelector('[name="unit"]')?.value || "Cái");
   function drawLots() {
@@ -854,7 +871,7 @@ function openProductForm(p) {
   $("#productImageInput", card).onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
-    r.onload = () => { imageData = r.result; $("#productImageName", card).textContent = f.name; };
+    r.onload = () => { imageData = r.result; $("#productImageName", card).textContent = f.name; drawImagePreview(); };
     r.readAsDataURL(f);
   };
   $("#addCategoryBtn", card).onclick = async () => {
