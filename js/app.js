@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v86";
+const APP_VERSION = "v87";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -465,7 +465,7 @@ function checkExpiry() {
       : expired.length
         ? `${expired.length} mặt hàng ĐÃ HẾT HẠN`
         : `${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`;
-    const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${p.stock} ${esc(p.unit)})`;
+    const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${DB.roundQty(p.stock)} ${esc(p.unit)})`;
     box.hidden = false;
     // Điện thoại: chỉ hiện tên + trạng thái + tồn kho — phần đếm nhóm và
     // câu nhắc cuối được ẩn bằng CSS (v67), khung/màu/chữ giữ nguyên.
@@ -502,7 +502,7 @@ function renderNotifPanel() {
       ? `ĐÃ HẾT HẠN ngày ${dLabel(p.expiryDate)}`
       : (p.daysLeft === 0 ? `HSD ${dLabel(p.expiryDate)} · hết hạn hôm nay` : `HSD ${dLabel(p.expiryDate)} · còn ${p.daysLeft} ngày`);
     return `<div class="notif-item" data-pid="${p.id}"><span class="notif-ico">🔔</span>
-      <div class="notif-body"><div class="notif-title">${esc(p.name)} còn ${p.stock} ${esc(p.unit)}</div>
+      <div class="notif-body"><div class="notif-title">${esc(p.name)} còn ${DB.roundQty(p.stock)} ${esc(p.unit)}</div>
       <div class="notif-sub${isExp ? " expired" : ""}">${sub}</div></div>
       ${notifSeen.has(notifKey(p)) ? "" : `<span class="notif-dot"></span>`}</div>`;
   }).join("") : `<div class="notif-empty">Không có thông báo nào.</div>`;
@@ -576,7 +576,7 @@ function renderProducts() {
         <span><span class="pname">${esc(p.name)}</span>${p.isBundle ? ` <span class="badge badge-blue">Combo</span>` : ""}<br><span class="psub">${esc(p.unit)}${p.units.length ? " · +" + p.units.map((u) => u.name).join(", ") : ""}${p.isBundle ? " · chọn thành phần lúc bán" : ""}</span></span></div></td>
       <td>${esc(cat ? cat.name : "")}</td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
-      <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${p.stock} ${esc(p.unit)}`}</td>
+      <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${DB.roundQty(p.stock)} ${esc(p.unit)}`}</td>
       <td>${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
       <td style="white-space:nowrap">
         ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng</button>`}
@@ -887,7 +887,7 @@ function openProductForm(p) {
   const codeInput = card.querySelector('[name="code"]');
   const showCodeDup = () => {
     const dup = findProductByCode(DB.get(), codeInput.value, p?.id);
-    $("#pfDupWarn", card).innerHTML = dup ? `<div class="alert alert-warn">Mã <b>${esc(codeInput.value.trim())}</b> đã có mặt hàng: <b>${esc(dup.name)}</b> — giá bán ${fmt(dup.price)}đ, tồn ${dup.stock} ${esc(dup.unit)}.<br>Quét mã vạch trùng sẽ hiện mặt hàng đã lưu, không tạo trùng.</div>
+    $("#pfDupWarn", card).innerHTML = dup ? `<div class="alert alert-warn">Mã <b>${esc(codeInput.value.trim())}</b> đã có mặt hàng: <b>${esc(dup.name)}</b> — giá bán ${fmt(dup.price)}đ, tồn ${DB.roundQty(dup.stock)} ${esc(dup.unit)}.<br>Quét mã vạch trùng sẽ hiện mặt hàng đã lưu, không tạo trùng.</div>
     <div style="margin-top:8px"><button type="button" class="btn btn-outline" id="pfOpenDup">Mở mặt hàng này</button></div>` : "";
     const b = $("#pfOpenDup", card);
     if (b) b.onclick = () => { closeModal(); openProductForm(dup); };
@@ -1076,7 +1076,7 @@ function siApplyStockIn(p, qty, expiryDate, lotCode) {
     DB.recalcStock(p);
     return newLot.code;
   }
-  p.stock = (p.stock || 0) + qty;
+  p.stock = DB.roundQty((p.stock || 0) + qty);
   if (expiryDate) p.expiryDate = expiryDate;
   return "";
 }
@@ -1173,7 +1173,7 @@ function openStockInVoucher() {
       const hsdLots = (p.lots || []).filter((x) => x.expiryDate);
       return `<div class="si-row" data-id="${p.id}">
         <div class="si-main">
-          <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${fmt(p.stock || 0)}</span></span>
+          <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${DB.roundQty(p.stock || 0)}</span></span>
           <label>Đơn vị<input type="text" class="si-unit" list="siUnitList" value="${esc(l.unit || p.unit)}"></label>
           <label>Số lượng<input type="number" class="si-qty" min="0" step="${compQtyStep(l.unit || p.unit).step}" value="${l.qty}"></label>
           <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
@@ -1214,7 +1214,7 @@ function openStockInVoucher() {
     const hits = siSearchProducts(DB.get().products, searchEl.value);
     resultsEl.innerHTML = hits.map((p) => `<button type="button" class="si-result" data-id="${p.id}">
       <span><b>${esc(p.name)}</b> <span class="muted">${esc(p.code)} · ${esc(p.unit)}</span></span>
-      <span class="muted">Tồn ${fmt(p.stock || 0)} · Giá vốn ${fmt(p.costPrice || 0)}đ</span>
+      <span class="muted">Tồn ${DB.roundQty(p.stock || 0)} · Giá vốn ${fmt(p.costPrice || 0)}đ</span>
     </button>`).join("");
   });
   resultsEl.addEventListener("click", (e) => {
@@ -2660,8 +2660,8 @@ function openStockCheck() {
       return `<tr data-pid="${p.id}" data-lot="">
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(p.id + "|") ? "checked" : ""}></td>
       <td><span class="pname">${esc(p.name)}</span><br><span class="psub">${esc(p.code)} · ${esc(p.unit)}</span></td>
-      <td class="num" data-sys="${p.stock}">${p.stock} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="0.01" value="${p.stock}" style="width:80px;text-align:right"></td>
+      <td class="num" data-sys="${DB.roundQty(p.stock)}">${DB.roundQty(p.stock)} ${esc(p.unit)}</td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="0.01" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="">Hết hàng</button></td>
     </tr>`;

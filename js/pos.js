@@ -675,7 +675,7 @@ function openComponentPicker(idx) {
     db.categories.forEach((c) => { catName[c.id] = c.name; });
     const list = db.products.filter((p) => !p.isBundle && (p.stock || 0) > 0 &&
       matchKeywords([p.name, p.code, catName[p.categoryId]], q)).slice(0, 8);
-    $("#compResults", card).innerHTML = list.map((p) => `<button type="button" class="comp-pick" data-id="${p.id}">${esc(p.name)} — ${fmt(p.price)}đ · Tồn: ${p.stock} ${esc(p.unit)}</button>`).join("")
+    $("#compResults", card).innerHTML = list.map((p) => `<button type="button" class="comp-pick" data-id="${p.id}">${esc(p.name)} — ${fmt(p.price)}đ · Tồn: ${fmtQty(p.stock)} ${esc(p.unit)}</button>`).join("")
       || `<p class="muted">Không tìm thấy mặt hàng còn hàng.</p>`;
   }
   function drawPicked() {

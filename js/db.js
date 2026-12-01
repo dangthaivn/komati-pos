@@ -12,7 +12,14 @@ const DB = (() => {
 
   const uid = (p = "id") => p + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const todayStr = (d = new Date()) => { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
-  const fmtMoney = (n) => (Number(n) || 0).toLocaleString("vi-VN");
+  const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN");
+  // Tiền đồng không có đơn vị lẻ nên làm tròn về đồng chẵn khi hiển thị
+  // (lợi nhuận = doanh thu − giá vốn hay ra số lẻ như 1.092.410,856đ vì
+  // số lượng bán lẻ nhân với giá vốn).
+  // Số lượng làm tròn tối đa 3 số lẻ (VD 0.345 Kg) để triệt sai số thập
+  // phân của JavaScript (1 − 0.655 = 0.34500000000000002) — tồn kho trừ
+  // cộng nhiều lần sẽ sinh ra đuôi dài vô nghĩa.
+  const roundQty = (q) => { const n = parseFloat((+q || 0).toFixed(3)); return isNaN(n) ? 0 : n; };
   const parseNum = (v) => { const n = parseFloat(String(v).replace(/[^\d.,-]/g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
   // Giới hạn thời gian chờ một tác vụ mạng: quá hạn thì báo lỗi rõ ràng thay vì
   // treo mãi (đăng nhập từng bị kẹt ở "Đang đăng nhập..." khi mạng chập chờn).
@@ -91,7 +98,7 @@ const DB = (() => {
   function recalcStock(p) {
     // Tồn kho = tổng các lô; hạn sử dụng của sản phẩm = HSD sớm nhất còn hàng.
     if (Array.isArray(p.lots) && p.lots.length) {
-      p.stock = p.lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0);
+      p.stock = roundQty(p.lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0));
       const exps = p.lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
       p.expiryDate = exps.length ? exps[0] : null;
     }
@@ -99,13 +106,13 @@ const DB = (() => {
   }
   // Trừ kho theo lô hết hạn trước (FEFO): bán lô sắp hết hạn trước.
   function deductFromLots(p, qty) {
-    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = (p.stock || 0) - qty; return; }
+    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = roundQty((p.stock || 0) - qty); return; }
     let left = qty;
     const sorted = p.lots.slice().sort((a, b) => String(a.expiryDate || "9999").localeCompare(String(b.expiryDate || "9999")));
     for (const lot of sorted) {
       if (left <= 0) break;
       const take = Math.min(parseFloat(lot.qty) || 0, left);
-      lot.qty = (parseFloat(lot.qty) || 0) - take;
+      lot.qty = roundQty((parseFloat(lot.qty) || 0) - take);
       left -= take;
     }
     recalcStock(p);
@@ -123,11 +130,11 @@ const DB = (() => {
   // khác. Trả về số lượng thực tế đã trừ (0 nếu lô không tồn tại/đã hết).
   function deductFromLot(p, lotId, qty) {
     if (!p) return 0;
-    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = (p.stock || 0) - qty; return qty; }
+    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = roundQty((p.stock || 0) - qty); return qty; }
     const lot = p.lots.find((l) => l.id === lotId);
     if (!lot) return 0;
     const take = Math.min(parseFloat(lot.qty) || 0, qty);
-    lot.qty = (parseFloat(lot.qty) || 0) - take;
+    lot.qty = roundQty((parseFloat(lot.qty) || 0) - take);
     recalcStock(p);
     return take;
   }
@@ -135,9 +142,9 @@ const DB = (() => {
   // hoàn về lô hết hạn sớm nhất để tổng tồn các lô luôn khớp với tồn kho.
   function restoreToLot(p, lotId, qty) {
     if (!p) return;
-    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = (p.stock || 0) + qty; return; }
+    if (!Array.isArray(p.lots) || !p.lots.length) { p.stock = roundQty((p.stock || 0) + qty); return; }
     const lot = p.lots.find((l) => l.id === lotId) || fefoLot(p) || p.lots[0];
-    lot.qty = (parseFloat(lot.qty) || 0) + qty;
+    lot.qty = roundQty((parseFloat(lot.qty) || 0) + qty);
     recalcStock(p);
   }
 
@@ -352,5 +359,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout };
 })();
