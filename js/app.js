@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v80";
+const APP_VERSION = "v81";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -867,8 +867,14 @@ function openProductForm(p) {
     sel.value = cat.id;
   };
   $("#pfCancel", card).onclick = () => closeModal();
+  // Chặn bấm Lưu 2 lần: nút Lưu + Hủy bị khóa và hiện "Đang lưu…" trong
+  // lúc ghi Firestore (1-3 giây). Trước đây nút vẫn bấm được nên mỗi lần
+  // bấm lại tạo thêm 1 mặt hàng mới (mã tự sinh khác nhau nên không bị
+  // chặn trùng mã) — Sếp thấy 1 mặt hàng bị lưu rất nhiều lần.
+  let pfSaving = false;
   $("#productForm", card).onsubmit = async (e) => {
     e.preventDefault();
+    if (pfSaving) return;
     const fd = new FormData(e.target);
     const baseP = readMoneyField(card.querySelector('[name="price"]'));
     const units = formUnits.filter((u) => (u.name || "").trim()).map((u) => ({
@@ -886,35 +892,50 @@ function openProductForm(p) {
     }
     const dup = findProductByCode(db, code, p?.id);
     if (dup) { showCodeDup(); notify("Mã hàng này đã tồn tại. Mở mặt hàng đã lưu để sửa thay vì tạo mới."); return; }
-    const isBundle = fd.get("isBundle") === "on";
-    let categoryId = fd.get("categoryId");
-    if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
-    // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
-    // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
-    const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
-    const stock = isBundle ? 0 : (lots.length ? lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
-    const exps = lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
-    const item = {
-      id: p?.id || DB.uid("sp"),
-      code,
-      name: fd.get("name").trim(),
-      categoryId,
-      image: imageData,
-      costPrice: isBundle ? 0 : readMoneyField(card.querySelector('[name="costPrice"]')),
-      price: readMoneyField(card.querySelector('[name="price"]')),
-      unit: fd.get("unit").trim(),
-      units: isBundle ? [] : units,
-      lots,
-      stock,
-      expiryDate: isBundle ? null : (exps.length ? exps[0] : null),
-    };
-    if (isBundle) item.isBundle = true;
-    // Giữ nguyên thời gian tạo khi sửa; mặt hàng mới thì ghi thời gian tạo
-    // để màn hình Bán hàng xếp mới nhất trước.
-    if (!p) item.createdAt = new Date().toISOString();
-    else if (p.createdAt) item.createdAt = p.createdAt;
-    await DB.put("products", item);
-    closeModal(); renderProducts();
+    pfSaving = true;
+    const saveBtn = card.querySelector('#productForm button[type="submit"]');
+    const cancelBtn = $("#pfCancel", card);
+    saveBtn.disabled = true; cancelBtn.disabled = true;
+    const saveText = saveBtn.textContent;
+    saveBtn.textContent = "Đang lưu…";
+    try {
+      const isBundle = fd.get("isBundle") === "on";
+      let categoryId = fd.get("categoryId");
+      if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
+      // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
+      // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
+      const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
+      const stock = isBundle ? 0 : (lots.length ? lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
+      const exps = lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
+      const item = {
+        id: p?.id || DB.uid("sp"),
+        code,
+        name: fd.get("name").trim(),
+        categoryId,
+        image: imageData,
+        costPrice: isBundle ? 0 : readMoneyField(card.querySelector('[name="costPrice"]')),
+        price: readMoneyField(card.querySelector('[name="price"]')),
+        unit: fd.get("unit").trim(),
+        units: isBundle ? [] : units,
+        lots,
+        stock,
+        expiryDate: isBundle ? null : (exps.length ? exps[0] : null),
+      };
+      if (isBundle) item.isBundle = true;
+      // Giữ nguyên thời gian tạo khi sửa; mặt hàng mới thì ghi thời gian tạo
+      // để màn hình Bán hàng xếp mới nhất trước.
+      if (!p) item.createdAt = new Date().toISOString();
+      else if (p.createdAt) item.createdAt = p.createdAt;
+      await DB.put("products", item);
+      closeModal(); renderProducts();
+      notify(`Đã lưu hàng hóa "${item.name}".`);
+    } catch (err) {
+      // Lưu dở (mất mạng...): mở nút lại để thử lại, form vẫn còn.
+      pfSaving = false;
+      saveBtn.disabled = false; cancelBtn.disabled = false;
+      saveBtn.textContent = saveText;
+      notify("Lưu hàng hóa chưa xong, kiểm tra mạng rồi bấm Lưu lại.");
+    }
   };
 }
 $("#addProductBtn").addEventListener("click", () => openProductForm(null));
