@@ -12,7 +12,7 @@
  * CHƯA CÓ CẤU HÌNH: app vẫn chạy đầy đủ ở chế độ demo (dữ liệu lưu trên máy đang dùng).
  */
 var KOMATI_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAr3WmHI5FCaqo6zwV9eOZfh1QhyrZtFLk",
+  apiKey: "AIzaSyBSM_pldA1f53xpvNhQse0ClCr9q5GsxjM",
   authDomain: "komati-31dc0.firebaseapp.com",
   projectId: "komati-31dc0",
   storageBucket: "komati-31dc0.firebasestorage.app",
