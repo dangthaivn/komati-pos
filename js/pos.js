@@ -858,11 +858,11 @@ function openScanModal(onCode, hint) {
   }
   scanDone = false;
   const card = openModal(`<h3>Quét mã vạch</h3>
-    <p class="muted">${esc(hint || "Đưa mã vạch trên bao bì vào khung hình, app sẽ tự nhận mã và thêm hàng vào hóa đơn.")}</p>
-    <div id="scanReader" style="width:100%;border-radius:8px;overflow:hidden;background:#000"></div>
+    <p class="muted">${esc(hint || "Đưa mã vạch vào khung hình.")}</p>
+    <div id="scanReader" style="width:100%;max-width:340px;margin:0 auto;border-radius:8px;overflow:hidden;background:#000"></div>
     <p class="muted" id="scanStatus">Đang mở camera…</p>
     <div style="margin-top:10px">
-      <label class="muted" style="font-size:13px">Hoặc nhập mã bằng tay (khi camera đọc không ra, VD: lon tròn, mã bị cong)</label>
+      <label class="muted" style="font-size:13px">Hoặc nhập mã bằng tay:</label>
       <div style="display:flex;gap:8px;margin-top:4px">
         <input id="scanManualCode" type="text" autocomplete="off" placeholder="VD: 8997212800295" style="flex:1">
         <button type="button" class="btn btn-primary" id="scanManualAdd">Thêm</button>
@@ -888,15 +888,18 @@ function openScanModal(onCode, hint) {
     Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
     Html5QrcodeSupportedFormats.CODE_93, Html5QrcodeSupportedFormats.ITF,
     Html5QrcodeSupportedFormats.CODABAR] : undefined;
-  // v78-dev: khung quét cũ 260x140 cố định quá nhỏ so với khung hình trên
-  // điện thoại — bộ giải mã chỉ nhìn trong khung nên chỉ thấy một đoạn giữa
-  // của mã vạch, không đọc được (lỗi Sếp gặp với lon Kẹo Foxs 8997212800295).
-  // Khung giờ rộng gần hết màn hình, fps và độ phân giải tăng lên để đọc
-  // được mã trên lon tròn / mã hơi nghiêng / thiếu sáng.
+  // v79: sửa 2 lỗi Sếp gặp ở v78.
+  // (1) Camera trước: videoConstraints ở v78 (chỉ có width/height) đã thay
+  // thế luôn ràng buộc facingMode khi thư viện mở camera, nên iPhone mở
+  // camera trước. Giờ nhét facingMode vào trong videoConstraints thì dù
+  // thư viện gộp kiểu nào, camera sau vẫn được chọn.
+  // (2) Khung quét hình vuông (92% cạnh ngắn của khung hình) thay cho khung
+  // chữ nhật rộng cũ; khung camera thu nhỏ (tối đa 340px) và bớt chữ để
+  // toàn bộ cửa sổ quét vừa màn hình điện thoại, khỏi lướt lên xuống.
   scanner.start({ facingMode: "environment" }, {
     fps: 30,
-    qrbox: (w, h) => ({ width: Math.floor(w * 0.92), height: Math.floor(Math.min(h * 0.30, 220)) }),
-    videoConstraints: { width: { ideal: 1280 }, height: { ideal: 720 } },
+    qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.92); return { width: s, height: s }; },
+    videoConstraints: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
     experimentalFeatures: { useBarCodeDetectorIfSupported: true },
     formatsToSupport: formats },
     (code) => {
@@ -908,7 +911,7 @@ function openScanModal(onCode, hint) {
     () => { /* quét chưa ra mã — bỏ qua, vẫn quét tiếp */ }
   ).then(() => {
     const st = $("#scanStatus");
-    if (st) st.textContent = "Đang quét… Đưa mã vạch vào khung hình, giữ thẳng và đủ sáng.";
+    if (st) st.textContent = "Đang quét…";
   }).catch((err) => {
     const st = $("#scanStatus");
     if (!st) return;

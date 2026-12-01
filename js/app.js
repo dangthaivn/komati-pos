@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v78";
+const APP_VERSION = "v79";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -621,7 +621,7 @@ function handleProductScannedCode(code) {
   const found = DB.get().products.some((p) => p.code.toLowerCase() === String(code).toLowerCase());
   if (!found) notify(`Không tìm thấy mặt hàng có mã ${code}. Kiểm tra lại Mã hàng của sản phẩm.`);
 }
-$("#productScanBtn").addEventListener("click", () => openScanModal(handleProductScannedCode, "Đưa mã vạch trên bao bì vào khung hình, app sẽ tìm mặt hàng có mã đó."));
+$("#productScanBtn").addEventListener("click", () => openScanModal(handleProductScannedCode, "Đưa mã vạch vào khung hình để tìm hàng."));
 $("#productCategoryFilter").addEventListener("change", () => { prodPage = 1; renderProducts(); });
 $("#productTable").addEventListener("click", async (e) => {
   const cb = e.target.closest(".row-check");
