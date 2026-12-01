@@ -8,6 +8,89 @@ let posPaidManual = false;
 // Ô tích "Đã trả shipper" ở POS (chỉ hiện khi có phí ship và không phải
 // COD) — mặc định tích sẵn vì Sếp trả shipper ngay từng đơn.
 let posShipPaid = true;
+
+// ----- Nhiều hóa đơn cùng lúc (tab hóa đơn) -----
+// Mỗi hóa đơn giữ riêng giỏ hàng, khách, phương thức, giảm giá, ship,
+// tiền khách đưa... Nhân viên bấm ＋ để thêm hóa đơn mới, bấm tab để
+// chuyển qua lại giữa các hóa đơn đang tính. Trạng thái hóa đơn đang
+// mở nằm ở các biến posCart/posCustomer/... như cũ; chuyển tab thì
+// "chụp" trạng thái hiện tại vào hóa đơn cũ rồi "nạp" hóa đơn mới vào.
+let posInvoices = [];
+let posActiveId = null;
+function posBlankInvoice() {
+  return { id: DB.uid("inv"), cart: [], customer: null, payment: "cash", discountType: "amount", discountValue: "0", shipping: "0", paid: "0", paidManual: false, shipPaid: true };
+}
+function posSnapshot() {
+  const inv = posInvoices.find((x) => x.id === posActiveId);
+  if (!inv) return;
+  inv.cart = posCart;
+  inv.customer = posCustomer;
+  inv.payment = posPayment;
+  inv.discountType = posDiscountType;
+  inv.discountValue = $("#posDiscountValue").value;
+  inv.shipping = $("#posShipping").value;
+  inv.paid = $("#posPaid").value;
+  inv.paidManual = posPaidManual;
+  inv.shipPaid = posShipPaid;
+}
+function posApplyInvoice(inv) {
+  posActiveId = inv.id;
+  posCart = inv.cart;
+  posCustomer = inv.customer;
+  posPayment = inv.payment;
+  posDiscountType = inv.discountType;
+  posPaidManual = inv.paidManual;
+  posShipPaid = inv.shipPaid;
+  $("#posDiscountValue").value = inv.discountValue;
+  $("#posShipping").value = inv.shipping;
+  $("#posPaid").value = inv.paid;
+  $("#posShipPaid").checked = inv.shipPaid;
+  $$("#posDiscountTypeSeg .seg-btn").forEach((b) => b.classList.toggle("selected", b.dataset.t === inv.discountType));
+  $$("#posPayBoxes .pay-box").forEach((b) => b.classList.toggle("selected", b.dataset.pay === inv.payment));
+  const isCash = inv.payment === "cash";
+  $("#posPaidRow").hidden = !isCash;
+  $("#posChangeRow").hidden = !isCash;
+  $("#posPaidSuggest").hidden = !isCash;
+  renderPOS();
+}
+function posSwitchTo(inv) { posSnapshot(); posApplyInvoice(inv); }
+function posNewInvoice() {
+  posSnapshot();
+  const inv = posBlankInvoice();
+  posInvoices.push(inv);
+  posApplyInvoice(inv);
+}
+function renderPosInvTabs() {
+  const box = $("#posInvTabs");
+  if (!box) return;
+  box.innerHTML = posInvoices.map((inv, i) => {
+    const n = (inv.cart || []).length;
+    return `<button type="button" class="pos-inv-tab${inv.id === posActiveId ? " active" : ""}" data-inv="${inv.id}">HĐ ${i + 1}${n ? ` (${n})` : ""}${posInvoices.length > 1 ? `<span class="pos-inv-x" data-inv-x="${inv.id}" title="Đóng hóa đơn này">✕</span>` : ""}</button>`;
+  }).join("") + `<button type="button" class="pos-inv-add" id="posInvAdd" title="Thêm hóa đơn mới">＋</button>`;
+}
+async function posCloseInvoice(id) {
+  const inv = posInvoices.find((x) => x.id === id);
+  if (!inv || posInvoices.length <= 1) return;
+  if ((inv.cart || []).length || inv.customer) {
+    if (!await confirmBox("Đóng hóa đơn", `Đóng hóa đơn HĐ ${posInvoices.indexOf(inv) + 1} đang tính? Hàng trong hóa đơn này sẽ mất.`)) return;
+  }
+  posInvoices = posInvoices.filter((x) => x.id !== id);
+  if (id === posActiveId) posApplyInvoice(posInvoices[0]);
+  else renderPosInvTabs();
+}
+$("#posInvTabs").addEventListener("click", (e) => {
+  const x = e.target.closest("[data-inv-x]");
+  if (x) { posCloseInvoice(x.dataset.invX); return; }
+  if (e.target.closest("#posInvAdd")) { posNewInvoice(); return; }
+  const tab = e.target.closest("[data-inv]");
+  if (tab) {
+    const inv = posInvoices.find((v) => v.id === tab.dataset.inv);
+    if (inv && inv.id !== posActiveId) posSwitchTo(inv);
+  }
+});
+// Khởi tạo: luôn có ít nhất 1 hóa đơn trống.
+posInvoices = [posBlankInvoice()];
+posActiveId = posInvoices[0].id;
 // Số lượng hiển thị tối đa 3 số lẻ (VD 2.366 Kg), bỏ số 0 thừa.
 const fmtQty = (q) => { const n = parseFloat((+q || 0).toFixed(3)); return isNaN(n) ? 0 : n; };
 
@@ -224,6 +307,7 @@ function renderPosCart() {
       </span>
     </div></div>`).join("") || `<p class="muted">Chưa có sản phẩm nào. Chạm vào mặt hàng để thêm.</p>`;
   updatePosTotals();
+  renderPosInvTabs();
 }
 function posTotals() {
   let sub = 0;
@@ -827,9 +911,11 @@ async function saveOrder(printAfter) {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
   }
   DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
-  posCart = []; posCustomer = null; posPaidManual = false; posShipPaid = true; $("#posShipPaid").checked = true;
-  $("#posDiscountValue").value = 0; $("#posShipping").value = 0; $("#posPaid").value = 0;
-  setPosPayment("cash");
+  // Lưu xong: bỏ hóa đơn vừa lưu khỏi danh sách tab, chuyển sang hóa đơn
+  // khác (hoặc tạo hóa đơn mới nếu không còn hóa đơn nào).
+  posInvoices = posInvoices.filter((v) => v.id !== posActiveId);
+  if (posInvoices.length) posApplyInvoice(posInvoices[0]);
+  else posNewInvoice();
   if (printAfter) printOrder(order);
   else notify(`Đã lưu hóa đơn ${order.code} - ${fmt(t.total)}đ`);
   renderPOS();
