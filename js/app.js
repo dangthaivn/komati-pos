@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v79";
+const APP_VERSION = "v80";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -692,7 +692,7 @@ function productFormHTML(p) {
     <div class="units-box">
       <label style="font-weight:700">Đơn vị tính phụ</label>
       <p class="muted" style="margin:2px 0 8px">VD: Thùng = 20 Kg, giá Thùng = giá bán × 20.</p>
-      <div class="unit-row unit-head"><span>Tên gọi</span><span>Số lượng</span><span>Số tiền</span><span></span></div>
+      <div class="unit-row unit-head"><span>Tên gọi</span><span>SL</span><span>Số tiền</span><span></span></div>
       <div id="pfUnits"></div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddUnit">＋ Thêm đơn vị phụ</button>
     </div>
@@ -748,7 +748,7 @@ function openProductForm(p) {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
       <input type="text" class="pu-name" data-i="${i}" placeholder="Tên gọi (VD: Thùng)" value="${esc(u.name)}">
-      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="0.01" placeholder="Số lượng" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
+      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="0.01" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
       <input type="text" class="pu-price" data-i="${i}" readonly value="${fmt(Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
       <button type="button" class="btn btn-ghost btn-sm" data-unitrm="${i}" style="color:var(--red)">✕</button>
     </div>`).join("") || `<p class="muted">Chưa có đơn vị phụ.</p>`;

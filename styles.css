@@ -465,6 +465,12 @@ select.mini-input { width: auto; }
   #view-products .prod-search-wrap { flex: 2 1 0; min-width: 0; }
   #view-products #productCategoryFilter { flex: 1 1 0; min-width: 0; width: auto; }
   #view-products #productCount { flex: 1 1 100%; margin-top: 0; }
+  /* Điện thoại: dòng Đơn vị tính phụ trong form hàng hóa — ô Tên gọi rộng
+     ra, ô SL nhỏ nhất, ô Số tiền cân đối với Tên gọi, bỏ chữ đơn vị
+     (Cái/Kg/...) cho gọn; chữ Tên gọi nằm vừa 1 dòng (v80). */
+  .unit-row { grid-template-columns: 1fr 64px 1fr 28px; }
+  .unit-row .unit-label { display: none; }
+  .unit-head span { white-space: nowrap; }
 }
 
 /* Phiếu nhập hàng nhiều mặt hàng (v49) */
