@@ -1,10 +1,13 @@
 /* KOMATI — màn hình Bán hàng (POS). */
 let posCart = []; // {productId, name, unit, qty, price, costPrice, discount, unitOptions}
 let posCustomer = null;
-let posPayment = "cash"; // cash | transfer | debt
+let posPayment = "cash"; // cash | transfer | debt | cod (COD: shipper ứng tiền hàng, tự giữ phí ship)
 let posDiscountType = "amount"; // amount (VNĐ) | percent (%)
 // Khách đưa có đang do nhân viên tự nhập số khác với Tổng tiền không.
 let posPaidManual = false;
+// Ô tích "Đã trả shipper" ở POS (chỉ hiện khi có phí ship và không phải
+// COD) — mặc định tích sẵn vì Sếp trả shipper ngay từng đơn.
+let posShipPaid = true;
 // Số lượng hiển thị tối đa 3 số lẻ (VD 2.366 Kg), bỏ số 0 thừa.
 const fmtQty = (q) => { const n = parseFloat((+q || 0).toFixed(3)); return isNaN(n) ? 0 : n; };
 
@@ -59,10 +62,12 @@ function setPosPayment(p) {
   posPayment = p;
   $$("#posPayBoxes .pay-box").forEach((b) => b.classList.toggle("selected", b.dataset.pay === p));
   const t = posTotals();
-  // Tiền mặt: Khách đưa mặc định bằng Tổng tiền. Chuyển khoản: đủ tiền.
-  // Ghi nợ: khách chưa đưa tiền. Chuyển khoản / Ghi nợ thì ẩn dòng Khách đưa.
+  // Tiền mặt: Khách đưa mặc định bằng Tổng tiền. Chuyển khoản / COD: đủ
+  // tiền (COD thì khách trả đủ cho shipper, cửa hàng nhận tiền hàng từ
+  // shipper). Ghi nợ: khách chưa đưa tiền. Chỉ Tiền mặt mới hiện dòng
+  // Khách đưa / Tiền thừa.
   if (p === "cash") { posPaidManual = false; $("#posPaid").value = fmt(t.total); }
-  if (p === "transfer") $("#posPaid").value = fmt(t.total);
+  if (p === "transfer" || p === "cod") $("#posPaid").value = fmt(t.total);
   if (p === "debt") $("#posPaid").value = fmt(0);
   const isCash = p === "cash";
   $("#posPaidRow").hidden = !isCash;
@@ -233,13 +238,26 @@ function updatePosTotals() {
   // Khách đưa tự theo Tổng tiền khi đang ở Tiền mặt và nhân viên chưa tự
   // nhập số khác; Chuyển khoản luôn đủ tiền.
   if (posPayment === "cash" && !posPaidManual) $("#posPaid").value = fmt(t.total);
-  if (posPayment === "transfer") $("#posPaid").value = fmt(t.total);
+  if (posPayment === "transfer" || posPayment === "cod") $("#posPaid").value = fmt(t.total);
   $("#posSubtotal").textContent = fmt(t.sub) + "đ";
   $("#posTotal").textContent = fmt(t.total) + "đ";
   const paid = readMoneyField($("#posPaid"));
   $("#posChange").textContent = fmt(Math.max(0, paid - t.total)) + "đ";
   renderPaidSuggest(t.total);
+  syncShipPaidRow();
 }
+// Ô tích "Đã trả shipper" ở POS: chỉ hiện khi có phí ship và không phải
+// COD (COD thì shipper đã giữ phí ship, cửa hàng không trả gì thêm).
+// Mặc định tích sẵn vì Sếp trả shipper ngay từng đơn; bỏ tích thì đơn
+// lưu xong không tạo phiếu chi hộ — nhân viên tự tạo phiếu ở Sổ quỹ sau.
+function syncShipPaidRow() {
+  const t = posTotals();
+  const row = $("#posShipPaidRow");
+  const show = t.ship > 0 && posPayment !== "cod";
+  row.hidden = !show;
+  if (show) $("#posShipPaidAmt").textContent = fmt(t.ship) + "đ";
+}
+$("#posShipPaid").addEventListener("change", (e) => { posShipPaid = e.target.checked; });
 // Gợi ý số tiền chẵn lớn hơn Tổng tiền một chút để nhân viên chọn nhanh.
 // Theo mệnh giá 50.000 / 100.000 / 200.000 / 500.000 (VD bill 221.000đ gợi
 // ý 250.000 / 300.000 / 400.000 / 500.000); số lẻ nhỏ nhân viên tự tính.
@@ -794,11 +812,22 @@ async function saveOrder(printAfter) {
   if (payment === "transfer") {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Chuyển khoản)`, orderId: order.id });
   }
+  if (payment === "cod") {
+    // COD: shipper ứng tiền hàng, tự giữ phí ship — két chỉ nhận tiền hàng.
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: t.total - t.ship, person: order.customerName, note: `Bán hàng ${order.code} (COD)`, orderId: order.id });
+  }
+  // Phí ship thu hộ / chi hộ: đơn có ship và không phải COD thì cửa hàng
+  // trả shipper bằng tiền mặt ngay lúc giao. Ô tích "Đã trả shipper"
+  // mặc định bật — lưu đơn là tự tạo phiếu chi hộ để khỏi quên (quy tắc
+  // Sếp chốt: rút két trả shipper là bắt buộc có phiếu chi).
+  if (t.ship > 0 && payment !== "cod" && posShipPaid) {
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: t.ship, person: "Shipper", note: `Chi hộ phí ship ${order.code}`, orderId: order.id });
+  }
   if (payment === "debt") {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
   }
   DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
-  posCart = []; posCustomer = null; posPaidManual = false;
+  posCart = []; posCustomer = null; posPaidManual = false; posShipPaid = true; $("#posShipPaid").checked = true;
   $("#posDiscountValue").value = 0; $("#posShipping").value = 0; $("#posPaid").value = 0;
   setPosPayment("cash");
   if (printAfter) printOrder(order);

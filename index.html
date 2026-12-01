@@ -252,6 +252,7 @@
           <thead><tr><th>Khoản</th><th style="text-align:right">Tiền mặt</th><th style="text-align:right">Chuyển khoản</th></tr></thead>
           <tbody id="cashDetailBody"></tbody>
         </table>
+        <p class="muted" id="cashShipNote" style="margin:8px 0 0"></p>
       </div>
       <div class="toolbar">
         <input id="cashDate" type="date">
@@ -323,12 +324,14 @@
             <div class="row"><span>Tạm tính</span><b id="posSubtotal">0</b></div>
             <div class="row"><span>Giảm giá hóa đơn</span><span class="inline-ctl"><span class="seg-toggle" id="posDiscountTypeSeg"><button type="button" class="seg-btn selected" data-t="amount">VNĐ</button><button type="button" class="seg-btn" data-t="percent">%</button></span><input id="posDiscountValue" type="text" inputmode="numeric" value="0" class="mini-input"></span></div>
             <div class="row"><span>Thu khác (ship)</span><input id="posShipping" type="text" inputmode="numeric" value="0" class="mini-input"></div>
+            <div id="posShipPaidRow" hidden style="margin:6px 0"><label class="check"><input type="checkbox" id="posShipPaid" checked> Đã trả shipper <b id="posShipPaidAmt">0</b> tiền mặt</label></div>
             <div class="row total"><span>Tổng tiền</span><b id="posTotal">0</b></div>
           </div>
           <div class="pay-boxes" id="posPayBoxes">
             <button type="button" class="pay-box selected" data-pay="cash">💵<span>Tiền mặt</span></button>
             <button type="button" class="pay-box" data-pay="transfer">🏦<span>Chuyển khoản</span></button>
             <button type="button" class="pay-box" data-pay="debt">📒<span>Ghi nợ</span></button>
+            <button type="button" class="pay-box" data-pay="cod">🚚<span>COD</span></button>
           </div>
           <div class="pos-summary">
             <div id="posPaidSuggest" class="paid-suggest" hidden></div>

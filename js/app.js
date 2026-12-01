@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v74";
+const APP_VERSION = "v76";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -333,9 +333,19 @@ function orderStats(order) {
     // không lấy giá vốn hiện tại của giỏ (giỏ không có giá vốn riêng).
     cogs += (it.costPrice != null ? it.costPrice : (p ? p.costPrice : it.price * 0.8)) * it.qty;
   }
-  revenue = revenue - (order.discountValue || 0) + (order.shipping || 0);
-  return { revenue, cogs, profit: revenue - cogs };
+  // Phí ship là tiền thu hộ shipper, không phải doanh thu của cửa hàng
+  // (v75-dev): tách riêng tiền hàng (goods) và phí ship (ship); lợi nhuận
+  // gộp chỉ tính trên tiền hàng, không cộng phí ship vào.
+  const ship = order.shipping || 0;
+  revenue = revenue - (order.discountValue || 0) + ship;
+  const goods = revenue - ship;
+  return { revenue, cogs, goods, ship, profit: goods - cogs };
 }
+// Tiền mặt thực nhận của 1 đơn: đơn COD thì shipper đã giữ phí ship nên
+// két chỉ nhận tiền hàng; các đơn khác két/bank nhận đủ tổng tiền.
+function cashInOf(o) { const s = orderStats(o); return o.payment === "cod" ? s.goods : s.revenue; }
+// Nhãn hình thức thanh toán (dùng ở danh sách đơn, chi tiết đơn, hóa đơn in).
+const payLabel = (p) => p === "cash" ? "Tiền mặt" : p === "transfer" ? "Chuyển khoản" : p === "cod" ? "COD" : "Ghi nợ";
 function renderDashboard() {
   const db = DB.get();
   const kind = $("#periodSelect").value;
@@ -344,11 +354,13 @@ function renderDashboard() {
   const orders = db.orders.filter((o) => inRange(o.date, from, to));
   const done = orders.filter((o) => o.status === "completed");
   const ret = orders.filter((o) => o.status !== "completed");
-  let revenue = 0, profit = 0, returns = 0;
-  for (const o of done) { const s = orderStats(o); revenue += s.revenue; profit += s.profit; }
+  let revenue = 0, profit = 0, returns = 0, shipHeld = 0;
+  // Doanh thu = tiền hàng (không gồm phí ship thu hộ); phí ship của các
+  // đơn không phải COD hiện riêng ở dòng dưới (quy tắc 3 của Sếp).
+  for (const o of done) { const s = orderStats(o); revenue += s.goods; profit += s.profit; if (o.payment !== "cod") shipHeld += s.ship; }
   for (const o of ret) { const s = orderStats(o); returns += s.revenue; }
   $("#statRevenue").textContent = fmt(revenue) + "đ";
-  $("#statRevenueSub").textContent = done.length + " hóa đơn · " + (kind === "today" ? "hôm nay" : `${dLabel(from)} → ${dLabel(to)}`);
+  $("#statRevenueSub").textContent = done.length + " hóa đơn · " + (kind === "today" ? "hôm nay" : `${dLabel(from)} → ${dLabel(to)}`) + (shipHeld > 0 ? ` · Thu hộ ship ${fmt(shipHeld)}đ` : "");
   $("#statReturns").textContent = fmt(returns) + "đ";
   $("#statReturnsSub").textContent = ret.length + " đơn hủy / trả";
   const staff = isStaffUser();
@@ -364,7 +376,7 @@ function renderDashboard() {
   const byDay = {};
   for (const o of db.orders) {
     if (o.status !== "completed" || !o.date.startsWith(`${y}-${String(m).padStart(2, "0")}`)) continue;
-    byDay[o.date] = (byDay[o.date] || 0) + orderStats(o).revenue;
+    byDay[o.date] = (byDay[o.date] || 0) + orderStats(o).goods;
   }
   const max = Math.max(1, ...Object.values(byDay));
   let html = "";
@@ -1564,7 +1576,7 @@ function renderOrders() {
       <td>${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</td>
       <td>${esc(o.customerName || "Khách lẻ")}</td>
       <td class="num">${fmt(s.revenue)}đ</td>
-      <td>${o.payment === "cash" ? "Tiền mặt" : o.payment === "transfer" ? "Chuyển khoản" : "Ghi nợ"}</td>
+      <td>${payLabel(o.payment)}</td>
       <td>${badge}</td>
       <td style="white-space:nowrap"><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
       ${o.status === "completed" && !staff ? `<button class="link-btn" data-act="return" data-id="${o.id}" type="button" style="color:var(--amber)">Hủy/Trả hàng</button>` : ""}</td></tr>`;
@@ -1651,7 +1663,7 @@ function openOrderDetail(o) {
   const s = orderStats(o);
   const staff = isStaffUser();
   const card = openModal(`<h3>Hóa đơn ${esc(o.code)}</h3>
-    <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${o.payment === "cash" ? "Tiền mặt" : o.payment === "transfer" ? "Chuyển khoản" : "Ghi nợ"} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
+    <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${payLabel(o.payment)} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <table class="tbl" style="min-width:0"><thead><tr><th>Sản phẩm</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
     <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.lots && it.lots.length ? `<br><span class="psub">${it.lots.map((l) => `Lô ${esc(l.lotCode)}${l.lotExpiry ? ` · HSD ${fmtHSD(l.lotExpiry)}` : ""} × ${fmtQty(l.qty)}`).join("; ")}</span>` : (it.lotCode ? `<br><span class="psub">Lô ${esc(it.lotCode)}${it.lotExpiry ? ` · HSD ${fmtHSD(it.lotExpiry)}` : ""}</span>` : "")}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
     <div class="pos-summary" style="margin-top:12px">
@@ -1698,7 +1710,13 @@ async function reverseOrderEffects(o) {
     }
   }
   const s = orderStats(o);
-  if (o.payment === "cash" || o.payment === "transfer") {
+  if (o.payment === "cod") {
+    // COD: shipper đã ứng tiền hàng và giữ phí ship — hủy/trả thì chỉ
+    // hoàn tiền hàng (khách không nhận hàng thì tiền về tay shipper,
+    // khách trả lại hàng thì tiền về tay khách; số tiền hoàn đúng bằng
+    // số tiền hàng đã nhận nên két luôn khớp).
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", amount: s.goods, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hàng ${o.code} (COD)`, orderId: o.id });
+  } else if (o.payment === "cash" || o.payment === "transfer") {
     await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", amount: s.revenue, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hóa đơn ${o.code}`, orderId: o.id });
   } else if (o.payment === "debt" && o.customerId) {
     const c = db.customers.find((x) => x.id === o.customerId);
@@ -2156,7 +2174,7 @@ function openChangePassword(emp) {
 // (settings.cashResetDate — ngày Sếp cho Sổ quỹ về 0 để bắt đầu lại).
 function cashBeforeAmount(orders, cashEntries, date, resetDate) {
   const afterReset = (d) => !resetDate || d >= resetDate;
-  const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && o.payment === "cash").reduce((s, o) => s + orderStats(o).revenue, 0);
+  const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && (o.payment === "cash" || o.payment === "cod")).reduce((s, o) => s + cashInOf(o), 0);
   const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && (x.method || "cash") === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
   return fromOrders + fromEntries;
 }
@@ -2179,7 +2197,7 @@ function renderCashbook() {
   const cashBefore = cashBeforeAmount(db.orders, db.cashEntries, date, db.settings && db.settings.cashResetDate);
   const opening = openingToday + cashBefore;
   const ordersToday = db.orders.filter((o) => o.date === date && o.status === "completed");
-  const cashSales = ordersToday.filter((o) => o.payment === "cash").reduce((s, o) => s + orderStats(o).revenue, 0);
+  const cashSales = ordersToday.filter((o) => o.payment === "cash" || o.payment === "cod").reduce((s, o) => s + cashInOf(o), 0);
   const transferSales = ordersToday.filter((o) => o.payment === "transfer").reduce((s, o) => s + orderStats(o).revenue, 0);
   const debtSales = ordersToday.filter((o) => o.payment === "debt").reduce((s, o) => s + orderStats(o).revenue, 0);
   // Phiếu "Bán hàng" / "Bán hàng ghi nợ" là phiếu tự sinh theo đơn hàng,
@@ -2202,8 +2220,12 @@ function renderCashbook() {
   const shiftTransfer = sumCat(outTransfer, "Giao ca");
   const miscCash = sumCat(outCash, "Chi khác");
   const miscTransfer = sumCat(outTransfer, "Chi khác");
-  const cashOnHand = opening + cashSales + repayCash + otherCash - buyCash - shiftCash - miscCash;
-  const transferToday = transferSales + repayTransfer + otherTransfer - buyTransfer - shiftTransfer - miscTransfer;
+  // Chi hộ phí ship: tiền mặt rút từ két trả shipper — phải trừ khỏi két
+  // (đây chính là khoản hay bị quên ghi làm hụt tiền cuối ngày).
+  const shipCash = sumCat(outCash, "Chi hộ phí ship");
+  const shipTransfer = sumCat(outTransfer, "Chi hộ phí ship");
+  const cashOnHand = opening + cashSales + repayCash + otherCash - buyCash - shiftCash - miscCash - shipCash;
+  const transferToday = transferSales + repayTransfer + otherTransfer - buyTransfer - shiftTransfer - miscTransfer - shipTransfer;
   $("#cashOpening").textContent = fmt(opening) + "đ";
   $("#cashOpeningDate").textContent = dLabel(date);
   $("#cashOnHand").textContent = fmt(cashOnHand) + "đ";
@@ -2213,7 +2235,7 @@ function renderCashbook() {
   const dRow = (label, a, b) => (a || b) ? `<tr><td>${label}</td><td class="num">${fmt(a)}đ</td><td class="num">${fmt(b)}đ</td></tr>` : "";
   const dRowNeg = (label, a, b) => (a || b) ? `<tr><td>${label}</td><td class="num" style="color:var(--red)">−${fmt(a)}đ</td><td class="num" style="color:var(--red)">−${fmt(b)}đ</td></tr>` : "";
   const thuRows = dRow("Bán hàng", cashSales, transferSales) + dRow("Khách trả nợ", repayCash, repayTransfer) + dRow("Thu khác", otherCash, otherTransfer);
-  const chiRows = dRowNeg("Mua vật dụng", buyCash, buyTransfer) + dRowNeg("Giao ca", shiftCash, shiftTransfer) + dRowNeg("Chi khác", miscCash, miscTransfer);
+  const chiRows = dRowNeg("Mua vật dụng", buyCash, buyTransfer) + dRowNeg("Giao ca", shiftCash, shiftTransfer) + dRowNeg("Chi khác", miscCash, miscTransfer) + dRowNeg("Chi hộ phí ship", shipCash, shipTransfer);
   $("#cashDetailBody").innerHTML = (thuRows || chiRows)
     ? (thuRows ? `<tr><td colspan="3" style="font-weight:700;background:#f8fafc">Thu vào</td></tr>` + thuRows : "")
     + (chiRows ? `<tr><td colspan="3" style="font-weight:700;background:#f8fafc">Chi ra</td></tr>` + chiRows : "")
@@ -2229,6 +2251,21 @@ function renderCashbook() {
     <td class="num" style="color:${x.type === "in" ? "var(--green)" : "var(--red)"};font-weight:700">${x.type === "in" ? "+" : "−"}${fmt(x.amount)}</td>
     <td><button class="link-btn" data-del="${x.id}" type="button" style="color:var(--red)">Xóa</button></td></tr>`).join("")
     || `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">Chưa có phiếu thu / chi trong ngày này.</td></tr>`;
+  // Tiền ship đã ứng cho khách nợ (đã trả shipper nhưng khách chưa trả
+  // hết): chỉ tính các đơn nợ đã có phiếu chi hộ, theo tỉ lệ công nợ
+  // còn lại của từng khách trên tổng các đơn nợ của họ (trả hết thì về
+  // 0, chưa trả gì thì đủ số ship).
+  const paidShipIds = new Set(db.cashEntries.filter((x) => x.category === "Chi hộ phí ship" && x.orderId).map((x) => x.orderId));
+  let shipAdvanced = 0;
+  for (const c of db.customers) {
+    const dOrders = db.orders.filter((o) => o.customerId === c.id && o.payment === "debt" && o.status === "completed" && paidShipIds.has(o.id));
+    const totRev = dOrders.reduce((s, o) => s + orderStats(o).revenue, 0);
+    const totShip = dOrders.reduce((s, o) => s + (o.shipping || 0), 0);
+    if (totRev > 0 && (c.debt || 0) > 0) shipAdvanced += totShip * Math.min(1, (c.debt || 0) / totRev);
+  }
+  shipAdvanced = Math.round(shipAdvanced);
+  const shipNote = $("#cashShipNote");
+  if (shipNote) shipNote.textContent = shipAdvanced > 0 ? `Tiền ship đã ứng cho khách nợ (đã trả shipper, chờ khách trả): ${fmt(shipAdvanced)}đ` : "";
 }
 $("#cashDate").addEventListener("change", () => renderCashbook());
 $("#cashTable").addEventListener("click", async (e) => {
@@ -2257,7 +2294,7 @@ function openCashVoucher(type) {
         <select name="category" id="cvCategory">
           ${type === "in"
     ? `<option>Khách trả nợ</option><option>Thu khác</option>`
-    : `<option>Mua vật dụng</option><option>Giao ca</option><option>Chi khác</option>`}
+    : `<option>Mua vật dụng</option><option>Giao ca</option><option>Chi hộ phí ship</option><option>Chi khác</option>`}
         </select>
       </label>
       ${type === "in" ? `<div id="cvCustRow">
@@ -2391,7 +2428,7 @@ function buildReceiptHTML(o) {
     <div class="r"><span>Giảm giá HĐ</span><span>−${fmt(o.discountValue || 0)}</span></div>
     <div class="r"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}</span></div>
     <div class="r" style="font-weight:700;font-size:1.15em"><span>TỔNG TIỀN</span><span>${fmt(st.revenue)}đ</span></div>
-    <div class="r"><span>Thanh toán</span><span>${o.payment === "cash" ? "Tiền mặt" : o.payment === "transfer" ? "Chuyển khoản" : "Ghi nợ"}</span></div>
+    <div class="r"><span>Thanh toán</span><span>${payLabel(o.payment)}</span></div>
     <hr>
     <div class="c">${esc(s.receiptFooter || "")}</div>
   </div>`;
