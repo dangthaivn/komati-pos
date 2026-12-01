@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v76";
+const APP_VERSION = "v77";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2249,7 +2249,7 @@ function renderCashbook() {
     <td>${methodLabel(x)}</td>
     <td>${esc(x.person || "—")}</td>
     <td class="num" style="color:${x.type === "in" ? "var(--green)" : "var(--red)"};font-weight:700">${x.type === "in" ? "+" : "−"}${fmt(x.amount)}</td>
-    <td><button class="link-btn" data-del="${x.id}" type="button" style="color:var(--red)">Xóa</button></td></tr>`).join("")
+    <td>${isAdminUser() ? `<button class="link-btn" data-del="${x.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`).join("")
     || `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">Chưa có phiếu thu / chi trong ngày này.</td></tr>`;
   // Tiền ship đã ứng cho khách nợ (đã trả shipper nhưng khách chưa trả
   // hết): chỉ tính các đơn nợ đã có phiếu chi hộ, theo tỉ lệ công nợ
@@ -2271,6 +2271,10 @@ $("#cashDate").addEventListener("change", () => renderCashbook());
 $("#cashTable").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-del]");
   if (!btn) return;
+  // Chỉ quản trị viên mới được xóa phiếu thu / chi (v77-dev): nhân viên
+  // có sai sót thì báo quản trị viên xóa giúp — nút Xóa đã ẩn với nhân
+  // viên ở trên, đây là lớp chặn thứ hai phòng khi gọi trực tiếp.
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa phiếu thu / chi. Nhân viên có sai sót thì báo quản trị viên xóa giúp."); return; }
   if (await confirmBox("Xóa phiếu", "Xóa phiếu thu / chi này? Số liệu công nợ khách hàng (nếu có) không tự đổi lại.")) {
     const x = DB.get().cashEntries.find((e) => e.id === btn.dataset.del);
     await DB.remove("cashEntries", btn.dataset.del);
