@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v81";
+const APP_VERSION = "v82";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1692,6 +1692,19 @@ function openOrderDetail(o) {
       <div class="row"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}đ</span></div>
       <div class="row total"><span>Tổng tiền</span><span>${fmt(s.revenue)}đ</span></div>
     </div>
+    ${o.status === "completed" && isAdminUser() ? `<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px">
+      <label style="font-weight:700">Đổi phương thức thanh toán <span class="muted" style="font-weight:400">(chỉ quản trị viên — sửa khi nhân viên chọn nhầm)</span></label>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <select id="odPaySel" style="flex:1;min-width:0">
+          <option value="cash" ${o.payment === "cash" ? "selected" : ""}>Tiền mặt</option>
+          <option value="transfer" ${o.payment === "transfer" ? "selected" : ""}>Chuyển khoản</option>
+          <option value="debt" ${o.payment === "debt" ? "selected" : ""}>Ghi nợ</option>
+          <option value="cod" ${o.payment === "cod" ? "selected" : ""}>COD</option>
+        </select>
+        <button class="btn btn-outline" id="odPayChange" type="button" style="white-space:nowrap">Đổi thanh toán</button>
+      </div>
+      <p class="muted" style="margin:6px 0 0">Sổ quỹ và công nợ khách hàng sẽ cập nhật theo phương thức mới.</p>
+    </div>` : ""}
     <div class="modal-actions">
       <button class="btn btn-outline" id="odClose" type="button">Đóng</button>
       <button class="btn btn-outline" id="odPrint" type="button">🖨️ In lại</button>
@@ -1703,6 +1716,27 @@ function openOrderDetail(o) {
   if (retBtn) retBtn.onclick = async () => {
     if (await confirmBox("Hủy / Trả hàng", `Hủy hóa đơn ${o.code} và trả lại hàng vào kho?`)) {
       await returnOrder(o); closeModal(); renderOrders();
+    }
+  };
+  const payChangeBtn = $("#odPayChange", card);
+  if (payChangeBtn) payChangeBtn.onclick = async () => {
+    const newPay = $("#odPaySel", card).value;
+    if (newPay === o.payment) { notify("Phương thức thanh toán không đổi."); return; }
+    const s2 = orderStats(o);
+    const fx = [];
+    if (newPay === "cash") fx.push(`két nhận ${fmt(s2.revenue)}đ tiền mặt`);
+    else if (newPay === "transfer") fx.push(`ngân hàng nhận ${fmt(s2.revenue)}đ chuyển khoản`);
+    else if (newPay === "cod") fx.push(`két chỉ nhận tiền hàng ${fmt(s2.goods)}đ (shipper giữ phí ship ${fmt(s2.ship)}đ)`);
+    else fx.push(`khách nợ thêm ${fmt(s2.revenue)}đ`);
+    if (o.payment === "debt" && newPay !== "debt") fx.push(`công nợ khách giảm ${fmt(s2.revenue)}đ`);
+    if (o.payment !== "debt" && newPay === "debt") fx.push(`công nợ khách tăng ${fmt(s2.revenue)}đ`);
+    const shipEntry = DB.get().cashEntries.find((x) => x.orderId === o.id && x.category === "Chi hộ phí ship");
+    if (newPay === "cod" && shipEntry) fx.push(`xóa phiếu chi hộ phí ship ${fmt(s2.ship)}đ`);
+    if (o.payment === "cod" && newPay !== "cod" && s2.ship > 0 && !shipEntry) fx.push(`tạo phiếu chi hộ phí ship ${fmt(s2.ship)}đ`);
+    if (await confirmBox("Đổi phương thức thanh toán", `Đổi thanh toán hóa đơn ${o.code} từ ${payLabel(o.payment)} sang ${payLabel(newPay)}? Sổ quỹ và công nợ sẽ cập nhật: ${fx.join("; ")}.`, "Đổi thanh toán", "btn-primary")) {
+      await changeOrderPayment(o, newPay);
+      closeModal(); renderOrders(); renderCashbook();
+      notify(`Đã đổi thanh toán hóa đơn ${o.code} sang ${payLabel(newPay)}. Sổ quỹ và công nợ đã cập nhật.`);
     }
   };
 }
@@ -1743,6 +1777,51 @@ async function reverseOrderEffects(o) {
     const c = db.customers.find((x) => x.id === o.customerId);
     if (c) { c.debt = Math.max(0, (c.debt || 0) - s.revenue); await DB.put("customers", c); }
   }
+}
+/* Đổi phương thức thanh toán của 1 đơn đã hoàn thành (chỉ quản trị viên,
+   sửa khi nhân viên chọn nhầm): đảo ngược ảnh hưởng của phương thức cũ
+   rồi áp dụng phương thức mới — Sổ quỹ và công nợ cập nhật theo.
+   - Phiếu "Bán hàng"/"Bán hàng ghi nợ" của đơn được xóa rồi tạo lại theo
+     phương thức mới (tiền mặt/chuyển khoản nhận đủ tổng; COD chỉ nhận
+     tiền hàng; ghi nợ thì ghi nợ khách). Doanh thu bán hàng trong Sổ quỹ
+     tính từ đơn nên tự cập nhật theo phương thức mới.
+   - Công nợ: nợ -> không nợ thì trừ nợ; không nợ -> nợ thì cộng nợ.
+   - Chi hộ phí ship: sang COD thì xóa phiếu chi hộ (shipper giữ phí
+     ship); từ COD sang phương thức khác mà có ship thì tạo phiếu chi hộ
+     (cửa hàng trả shipper). */
+async function changeOrderPayment(o, newPay) {
+  const db = DB.get();
+  const s = orderStats(o);
+  const oldPay = o.payment;
+  if (oldPay === newPay) return;
+  const oldSales = db.cashEntries.filter((x) => x.orderId === o.id && (x.category === "Bán hàng" || x.category === "Bán hàng ghi nợ"));
+  for (const e of oldSales) await DB.remove("cashEntries", e.id);
+  if (o.customerId) {
+    const c = db.customers.find((x) => x.id === o.customerId);
+    if (c) {
+      if (oldPay === "debt" && newPay !== "debt") { c.debt = Math.max(0, (c.debt || 0) - s.revenue); await DB.put("customers", c); }
+      else if (oldPay !== "debt" && newPay === "debt") { c.debt = (c.debt || 0) + s.revenue; await DB.put("customers", c); }
+    }
+  }
+  const shipEntries = db.cashEntries.filter((x) => x.orderId === o.id && x.category === "Chi hộ phí ship");
+  if (newPay === "cod") {
+    for (const e of shipEntries) await DB.remove("cashEntries", e.id);
+  } else if (oldPay === "cod" && s.ship > 0 && !shipEntries.length) {
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: s.ship, person: "Shipper", note: `Chi hộ phí ship ${o.code}`, orderId: o.id });
+  }
+  const cashCode = "PT" + Date.now().toString().slice(-6);
+  if (newPay === "cash") {
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code}`, orderId: o.id });
+  } else if (newPay === "transfer") {
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Chuyển khoản)`, orderId: o.id });
+  } else if (newPay === "cod") {
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: s.goods, person: o.customerName, note: `Bán hàng ${o.code} (COD)`, orderId: o.id });
+  } else if (newPay === "debt") {
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Ghi nợ)`, orderId: o.id });
+  }
+  o.payment = newPay;
+  await DB.put("orders", o);
+  DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${payLabel(oldPay)} → ${payLabel(newPay)}`, s.revenue, "💳");
 }
 async function returnOrder(o) {
   await reverseOrderEffects(o);
