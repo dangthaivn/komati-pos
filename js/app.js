@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v89";
+const APP_VERSION = "v90";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2036,6 +2036,12 @@ function openDebtPayment(c) {
     <p class="muted">Công nợ hiện tại: <b style="color:var(--red)">${fmt(c.debt || 0)}đ</b></p>
     <form id="debtForm">
       <label>Số tiền khách trả<input name="amount" type="text" inputmode="numeric" required value="${fmt(c.debt || 0)}"></label>
+      <label>Hình thức
+        <select name="method">
+          <option value="cash">Tiền mặt</option>
+          <option value="transfer">Chuyển khoản</option>
+        </select>
+      </label>
       <label>Ngày trả<input name="date" type="date" value="${todayStr()}"></label>
       <label>Ghi chú<input name="note" type="text" placeholder="VD: Trả nợ tiền hàng tháng 11"></label>
       <p class="muted">Phiếu này sẽ đồng thời ghi vào Sổ quỹ (mục thu).</p>
@@ -2051,7 +2057,7 @@ function openDebtPayment(c) {
     if (amount <= 0 || amount > (c.debt || 0)) { notify("Số tiền trả không hợp lệ."); return; }
     c.debt = (c.debt || 0) - amount;
     await DB.put("customers", c);
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: "PT" + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type: "in", category: "Thu tiền khách trả", amount, person: c.name, note: fd.get("note") || `Thu nợ ${c.code}`, customerId: c.id });
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: "PT" + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type: "in", category: "Khách trả nợ", method: fd.get("method") || "cash", amount, person: c.name, note: fd.get("note") || `Thu nợ ${c.code}`, customerId: c.id });
     DB.logActivity(`${c.name} trả nợ`, amount, "💵");
     closeModal(); renderCustomers();
   };
@@ -2329,10 +2335,21 @@ function openChangePassword(emp) {
 // Tiền mặt ròng của các ngày trước (bán hàng tiền mặt + phiếu thu tiền mặt
 // − phiếu chi tiền mặt), chỉ tính từ ngày bắt đầu lại Sổ quỹ trở đi
 // (settings.cashResetDate — ngày Sếp cho Sổ quỹ về 0 để bắt đầu lại).
+// Hình thức thực của một phiếu thu/chi. Phiếu "Thu tiền khách trả" cũ
+// (form trả nợ trước đây không có ô hình thức nên không lưu method) không
+// nằm trong két — tiền đó khách trả bằng chuyển khoản — nên tính là
+// chuyển khoản, không phải tiền mặt. Không có ngoại lệ này, phiếu cũ sẽ
+// bị tính là tiền mặt ở quỹ đầu ngày hôm sau trong khi Sổ quỹ trong ngày
+// không tính nó (loại phiếu không khớp), làm quỹ đầu ngày thừa đúng số
+// tiền của phiếu đó.
+function entryMethod(x) {
+  if (!x.method && x.category === "Thu tiền khách trả") return "transfer";
+  return x.method || "cash";
+}
 function cashBeforeAmount(orders, cashEntries, date, resetDate) {
   const afterReset = (d) => !resetDate || d >= resetDate;
   const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && (o.payment === "cash" || o.payment === "cod")).reduce((s, o) => s + cashInOf(o), 0);
-  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && (x.method || "cash") === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
+  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && entryMethod(x) === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
   return fromOrders + fromEntries;
 }
 function renderCashbook() {
@@ -2340,8 +2357,8 @@ function renderCashbook() {
   const date = $("#cashDate").value || todayStr();
   $("#cashDate").value = date;
   const entries = db.cashEntries.filter((x) => x.date === date);
-  const isCash = (x) => (x.method || "cash") === "cash";
-  const isTransfer = (x) => x.method === "transfer";
+  const isCash = (x) => entryMethod(x) === "cash";
+  const isTransfer = (x) => entryMethod(x) === "transfer";
   // Phiếu "Thu khác" ghi chú "Quỹ đầu ngày" là quỹ mở đầu — chỉ nhập 1 lần
   // duy nhất; cuối ngày giao tiền cho quản lý xong, số thừa trong két sẽ
   // tự thành quỹ đầu ngày của hôm sau. (normHeader lược luôn chữ "đ" nên
@@ -2367,8 +2384,11 @@ function renderCashbook() {
   const inTransfer = vouchers.filter((x) => x.type === "in" && isTransfer(x));
   const outCash = vouchers.filter((x) => x.type === "out" && isCash(x));
   const outTransfer = vouchers.filter((x) => x.type === "out" && isTransfer(x));
-  const repayCash = sumCat(inCash, "Khách trả nợ");
-  const repayTransfer = sumCat(inTransfer, "Khách trả nợ");
+  // Trả nợ gồm cả "Khách trả nợ" (phiếu thu thường + form trả nợ mới) và
+  // "Thu tiền khách trả" (phiếu trả nợ cũ trước khi chuẩn hoá loại phiếu).
+  const isRepay = (x) => x.category === "Khách trả nợ" || x.category === "Thu tiền khách trả";
+  const repayCash = inCash.filter(isRepay).reduce((s, x) => s + x.amount, 0);
+  const repayTransfer = inTransfer.filter(isRepay).reduce((s, x) => s + x.amount, 0);
   const otherCash = sumCat(inCash, "Thu khác");
   const otherTransfer = sumCat(inTransfer, "Thu khác");
   const buyCash = sumCat(outCash, "Mua vật dụng");
