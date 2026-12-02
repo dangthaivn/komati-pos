@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v95";
+const APP_VERSION = "v96";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -968,6 +968,16 @@ function openProductForm(p) {
     }
     const dup = findProductByCode(db, code, p?.id);
     if (dup) { showCodeDup(); notify("Mã hàng này đã tồn tại. Mở mặt hàng đã lưu để sửa thay vì tạo mới."); return; }
+    // Chặn lưu khi lô đang nhập dở mà thiếu số lượng: đã gõ mã lô hoặc HSD
+    // nhưng chưa nhập số lượng thì lô không lưu được (nút Thêm lô và tính
+    // năng tự thêm lô khi lưu đều yêu cầu số lượng > 0) — báo để nhập đủ
+    // số lượng rồi bấm Lưu, thay vì lưu mất lô mà không hay.
+    if (fd.get("isBundle") !== "on" && hasLotsBox.checked) {
+      const pendCode = $("#pfLotCode", card).value.trim();
+      const pendExp = $("#pfLotExp", card).value || "";
+      const pendQty = parseFloat($("#pfLotQty", card).value) || 0;
+      if ((pendCode || pendExp) && pendQty <= 0) { notify("Chưa thêm số lượng lô."); return; }
+    }
     pfSaving = true;
     const saveBtn = card.querySelector('#productForm button[type="submit"]');
     const cancelBtn = $("#pfCancel", card);
