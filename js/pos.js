@@ -217,7 +217,14 @@ function renderPOS() {
 async function refreshPosProducts() {
   const btn = $("#posRefreshBtn");
   const label = btn ? btn.innerHTML : "";
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  if (btn) {
+    // Khóa chiều rộng nút trước khi đổi chữ: chữ "Đang tải…" ngắn hơn
+    // chữ "Làm mới hàng hóa" nên không khóa thì nút sẽ bị thu nhỏ lại.
+    // Nút chỉ mờ đi (disabled) + hiện đồng hồ cát + chữ Đang tải.
+    btn.style.minWidth = btn.offsetWidth + "px";
+    btn.disabled = true;
+    btn.textContent = "⏳ Đang tải…";
+  }
   try {
     await DB.reload();
     renderPOS();
@@ -225,7 +232,7 @@ async function refreshPosProducts() {
   } catch (e) {
     notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
   }
-  if (btn) { btn.disabled = false; btn.innerHTML = label; }
+  if (btn) { btn.disabled = false; btn.style.minWidth = ""; btn.innerHTML = label; }
 }
 // Chia số lượng theo từng lô (v63): mỗi dòng hàng ghi nhớ số lượng đã lấy
 // ở từng lô (lotQtys: {lotId: qty}); tổng dòng = tổng các lô. Mặc định lấy

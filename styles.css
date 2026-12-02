@@ -185,6 +185,11 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .top10-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .alert { border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
 .alert-warn { background: var(--amber-bg); border: 1px solid #fcd34d; color: #92400e; }
+/* Khung cảnh báo HSD (Tổng quan): máy tính hiện bản chi tiết — mỗi mặt
+   hàng 1 dòng; bản gom gọn cho điện thoại được ẩn, chỉ hiện khi ≤720px. */
+.expiry-compact { display: none; }
+.expiry-item { display: block; }
+.expiry-tail { display: block; margin-top: 4px; }
 .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding-top: 8px; overflow-x: auto; }
 .bar-col { flex: 1 0 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
 .bar-col .bar { width: 100%; max-width: 34px; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; }
@@ -292,12 +297,8 @@ body.modal-open { overflow: hidden; }
 .scan-icon { width: 24px; height: 24px; display: block; }
 .pos-search select { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 /* Nút làm mới hàng hóa ở quầy Bán hàng: cùng hàng với ô tìm kiếm và ô
-   chọn nhóm; chữ không ngắt dòng; trên điện thoại chỉ còn icon ⟳ + chữ
-   "Làm mới" cho gọn (hàng hóa vẫn tải lại đầy đủ). */
+   chọn nhóm; chữ không ngắt dòng. */
 #posRefreshBtn { white-space: nowrap; }
-@media (max-width: 720px) {
-  #posRefreshBtn .rf-long { display: none; }
-}
 .pos-customer-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 14px; flex-wrap: wrap; }
 .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pos-item { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; text-align: left; }
@@ -480,9 +481,10 @@ select.mini-input { width: auto; }
   .bar-col { flex: 1 1 0; min-width: 0; }
   /* Điện thoại: ẩn Top 10 và Hoạt động gần đây cho gọn màn hình tổng quan. */
   .dash-hide-mobile { display: none; }
-  /* Điện thoại: khung cảnh báo HSD chỉ còn tên + trạng thái + tồn kho —
-     ẩn phần đếm nhóm và câu nhắc cuối cho gọn màn hình nhỏ (v67). */
-  .expiry-lead, .expiry-tail { display: none; }
+  /* Điện thoại: khung cảnh báo HSD gom lại tối giản, mỗi loại 1 dòng chỉ
+     tên mặt hàng — ẩn bản chi tiết (mỗi mặt hàng 1 dòng) cho gọn (v93). */
+  .expiry-detail { display: none; }
+  .expiry-compact { display: block; }
   /* Điện thoại: đầu tab Hàng hóa — 6 nút thành 3 hàng đều 2 cột; ô tìm kiếm
      2/3 + trình thả xuống chọn nhóm 1/3 nằm chung 1 hàng cho gọn (v67). */
   #view-products .page-head { display: block; }

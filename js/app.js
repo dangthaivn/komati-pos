@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v92";
+const APP_VERSION = "v93";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -461,18 +461,28 @@ function checkExpiry() {
     // Báo cả 2 nhóm: đã hết hạn trước, sắp hết hạn sau.
     const expired = list.filter((p) => p.daysLeft < 0);
     const soon = list.filter((p) => p.daysLeft >= 0);
-    const title = expired.length && soon.length
-      ? `${expired.length} mặt hàng ĐÃ HẾT HẠN · ${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`
-      : expired.length
-        ? `${expired.length} mặt hàng ĐÃ HẾT HẠN`
-        : `${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`;
-    const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${DB.roundQty(p.stock)} ${esc(p.unit)})`;
+    const tail = soon.length ? "Vui lòng thanh lý trước hạn." : "Vui lòng kiểm tra và xử lý sớm.";
+    // Máy tính: mỗi mặt hàng 1 dòng cho đỡ rối, hiện đủ thông tin
+    // (tên — trạng thái — tồn kho), nhóm ĐÃ HẾT HẠN trước, SẮP HẾT HẠN sau.
+    const item = (p) => `<div class="expiry-item">${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${DB.roundQty(p.stock)} ${esc(p.unit)})</div>`;
+    const detailParts = [];
+    if (expired.length) {
+      detailParts.push(`<b>ĐÃ HẾT HẠN (${expired.length} mặt hàng):</b>`);
+      expired.forEach((p) => detailParts.push(item(p)));
+    }
+    if (soon.length) {
+      detailParts.push(`<b>Sắp hết hạn (${soon.length} mặt hàng, còn ≤ 30 ngày):</b>`);
+      soon.forEach((p) => detailParts.push(item(p)));
+    }
+    detailParts.push(`<div class="expiry-tail">${tail}</div>`);
+    // Điện thoại: giao diện nhỏ nên gom lại tối giản, mỗi loại 1 dòng,
+    // chỉ tên mặt hàng (v93). Bản chi tiết được ẩn bằng CSS.
+    const compactParts = [];
+    if (expired.length) compactParts.push(`<div>⚠️ ĐÃ HẾT HẠN: ${expired.map((p) => esc(p.name)).join(", ")}</div>`);
+    if (soon.length) compactParts.push(`<div>${expired.length ? "" : "⚠️ "}SẮP HẾT HẠN: ${soon.map((p) => esc(p.name)).join(", ")}</div>`);
     box.hidden = false;
-    // Điện thoại: chỉ hiện tên + trạng thái + tồn kho — phần đếm nhóm và
-    // câu nhắc cuối được ẩn bằng CSS (v67), khung/màu/chữ giữ nguyên.
-    box.innerHTML = `⚠️ <span class="expiry-lead"><b>${title}:</b> </span>` +
-      [...expired, ...soon].map(item).join("; ") +
-      `<span class="expiry-tail">${soon.length ? ". Vui lòng thanh lý trước hạn." : ". Vui lòng kiểm tra và xử lý sớm."}</span>`;
+    box.innerHTML = `<div class="expiry-detail">⚠️ ${detailParts.join("")}</div>` +
+      `<div class="expiry-compact">${compactParts.join("")}</div>`;
   } else box.hidden = true;
 }
 // ---- Bảng thông báo khi bấm chuông (v66) ----
