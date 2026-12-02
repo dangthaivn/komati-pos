@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v93";
+const APP_VERSION = "v94";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1699,6 +1699,22 @@ async function refreshOrders() {
   if (btn) { btn.disabled = false; btn.textContent = "⟳ Làm mới"; }
 }
 $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
+// Tải lại khách hàng từ Firestore (khách vừa mua ghi nợ ở máy khác không
+// tự hiện lên máy này vì app chỉ tải dữ liệu 1 lần lúc đăng nhập — giống
+// nút Làm mới ở tab Đơn hàng và nút Làm mới hàng hóa ở quầy Bán hàng).
+async function refreshCustomers() {
+  const btn = $("#refreshCustomersBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  try {
+    await DB.reload();
+    renderCustomers();
+    notify("Đã cập nhật danh sách khách hàng.");
+  } catch (e) {
+    notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
+  }
+  if (btn) { btn.disabled = false; btn.textContent = "⟳ Tải lại"; }
+}
+$("#refreshCustomersBtn").addEventListener("click", refreshCustomers);
 // Kéo xuống để làm mới ở tab Đơn hàng (điện thoại): đang ở đầu trang, kéo
 // xuống quá 70px rồi thả ra thì tải lại danh sách như nút Làm mới.
 let ptrStartY = null, ptrPull = 0;
@@ -1989,7 +2005,26 @@ $("#customerTable").addEventListener("click", async (e) => {
   const c = DB.get().customers.find((x) => x.id === btn.dataset.id);
   if (!c) return;
   if (btn.dataset.act === "edit") openCustomerForm(c);
-  if (btn.dataset.act === "pay") openDebtPayment(c);
+  if (btn.dataset.act === "pay") {
+    // Lấy số nợ mới nhất từ máy chủ trước khi mở phiếu trả nợ: khách có
+    // thể vừa mua ghi nợ ở máy khác mà tab này chưa tải lại, nên số nợ
+    // trong bộ nhớ cũ hiện 0đ và nhân viên không trả nợ được.
+    btn.disabled = true;
+    const oldLabel = btn.textContent;
+    btn.textContent = "⏳ Đang tải…";
+    try {
+      await DB.reload();
+      renderCustomers();
+    } catch (err) {
+      // Mất mạng: vẫn mở phiếu với số liệu hiện có, nhân viên bấm nút
+      // "Tải lại" ở đầu tab để cập nhật sau.
+    }
+    const fresh = DB.get().customers.find((x) => x.id === btn.dataset.id);
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+    if (fresh) openDebtPayment(fresh);
+    return;
+  }
   if (btn.dataset.act === "del") {
     if ((c.debt || 0) > 0 && !(await confirmBox("Khách còn nợ", `${c.name} đang nợ ${fmt(c.debt)}đ. Xóa khách sẽ mất luôn khoản nợ này. Vẫn xóa?`))) return;
     if ((c.debt || 0) <= 0 && !(await confirmBox("Xóa khách hàng", `Xóa "${c.name}"?`))) return;
