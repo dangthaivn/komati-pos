@@ -283,14 +283,21 @@ body.modal-open { overflow: hidden; }
 
 /* ---------- POS ---------- */
 .pos-layout { display: grid; grid-template-columns: 1fr 440px; gap: 14px; align-items: start; }
-.pos-search { display: flex; gap: 8px; margin-bottom: 10px; }
-.pos-search-wrap { position: relative; flex: 1; display: flex; }
+.pos-search { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.pos-search-wrap { position: relative; flex: 1 1 220px; display: flex; }
 .pos-search input { flex: 1; width: 100%; padding: 10px 44px 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
 /* Nút quét mã vạch nằm một bên góc trong ô tìm kiếm. */
 .scan-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; padding: 6px; cursor: pointer; border-radius: 8px; }
 .scan-btn:active { background: #eef2f7; }
 .scan-icon { width: 24px; height: 24px; display: block; }
 .pos-search select { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+/* Nút làm mới hàng hóa ở quầy Bán hàng: cùng hàng với ô tìm kiếm và ô
+   chọn nhóm; chữ không ngắt dòng; trên điện thoại chỉ còn icon ⟳ + chữ
+   "Làm mới" cho gọn (hàng hóa vẫn tải lại đầy đủ). */
+#posRefreshBtn { white-space: nowrap; }
+@media (max-width: 720px) {
+  #posRefreshBtn .rf-long { display: none; }
+}
 .pos-customer-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 14px; flex-wrap: wrap; }
 .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .pos-item { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; text-align: left; }

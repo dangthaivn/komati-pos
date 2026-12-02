@@ -209,6 +209,24 @@ function renderPOS() {
   </button>`; }).join("") || `<p class="muted" style="grid-column:1/-1">Không có mặt hàng nào khớp tìm kiếm.</p>`;
   renderPosCart();
 }
+// Nút "Làm mới hàng hóa" ở quầy Bán hàng: tải lại toàn bộ dữ liệu từ
+// Firestore để nhân viên thấy ngay hàng admin vừa nhập mới / đổi giá /
+// đổi nhóm, không cần đăng xuất hay tải lại trang. Hóa đơn đang bán
+// không mất (giỏ hàng nằm trong bộ nhớ riêng, DB.reload chỉ thay dữ
+// liệu hàng hóa). Ô tìm kiếm và nhóm đang chọn được giữ nguyên.
+async function refreshPosProducts() {
+  const btn = $("#posRefreshBtn");
+  const label = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  try {
+    await DB.reload();
+    renderPOS();
+    notify("Đã cập nhật hàng hóa mới nhất.");
+  } catch (e) {
+    notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
+  }
+  if (btn) { btn.disabled = false; btn.innerHTML = label; }
+}
 // Chia số lượng theo từng lô (v63): mỗi dòng hàng ghi nhớ số lượng đã lấy
 // ở từng lô (lotQtys: {lotId: qty}); tổng dòng = tổng các lô. Mặc định lấy
 // ở lô sắp hết hạn trước (FEFO) — đúng kiểu trừ kho hiện tại.
@@ -368,6 +386,7 @@ $("#posPaidSuggest").addEventListener("click", (e) => {
 });
 $("#posSearch").addEventListener("input", () => renderPOS());
 $("#posCategoryFilter").addEventListener("change", () => renderPOS());
+$("#posRefreshBtn").addEventListener("click", refreshPosProducts);
 $("#posDiscountValue").addEventListener("input", () => {
   if (posDiscountType === "amount") fmtMoneyField($("#posDiscountValue"));
   updatePosTotals();
