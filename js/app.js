@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v94";
+const APP_VERSION = "v95";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -978,6 +978,19 @@ function openProductForm(p) {
       const isBundle = fd.get("isBundle") === "on";
       let categoryId = fd.get("categoryId");
       if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
+      // Tự thêm lô đang nhập dở (đã gõ mã lô + HSD + số lượng mà chưa bấm
+      // "＋ Thêm lô") để không mất hạn sử dụng khi bấm Lưu. Hay gặp khi
+      // tạo hàng mới: gõ HSD xong bấm Lưu luôn mà quên bấm Thêm lô thì
+      // lô chưa vào danh sách nên HSD bị mất, vào lại không thấy HSD và
+      // cũng không báo ngày cận date.
+      if (!isBundle && hasLotsBox.checked) {
+        const pendCode = $("#pfLotCode", card).value.trim();
+        const pendExp = $("#pfLotExp", card).value || null;
+        const pendQty = parseFloat($("#pfLotQty", card).value) || 0;
+        if (pendCode && pendQty > 0) {
+          formLots.push({ id: DB.uid("lo"), code: pendCode, expiryDate: pendExp, qty: pendQty });
+        }
+      }
       // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
       // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
       const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
