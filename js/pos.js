@@ -298,7 +298,7 @@ function renderPosCart() {
     <div class="ln-ctl">
       <span class="qty-group">
         <button class="qty-btn" data-i="${i}" data-d="-1" type="button">−</button>
-        <input class="qty-input" data-qty="${i}" type="number" min="0" step="0.001" value="${fmtQty(it.qty)}">
+        <input class="qty-input" data-qty="${i}" type="number" min="0" step="${compQtyStep(it.unit).step}" value="${fmtQty(it.qty)}">
         <button class="qty-btn" data-i="${i}" data-d="1" type="button">+</button>
       </span>
       <span class="ln-actions">

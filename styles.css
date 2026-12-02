@@ -115,9 +115,13 @@ h3 { font-size: 16px; margin: 0; }
 .brand-mark { width: 32px; height: 32px; border-radius: 8px; background: #fff; color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 20px; }
 .topnav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .topnav::-webkit-scrollbar { display: none; }
+/* Con trỏ chuột trên nút bấm: mọi nút đều hiện bàn tay (pointer), không
+   hiện con trỏ văn bản (I-beam) khi rê qua chữ trên nút; tab đang mở là
+   trang hiện tại (không phải nút bấm) nên giữ mũi tên mặc định. */
+button { cursor: pointer; user-select: none; }
 .nav-tab { background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
 .nav-tab:hover { background: rgba(255,255,255,.15); color: #fff; }
-.nav-tab.active { background: rgba(0,0,0,.25); color: #fff; }
+.nav-tab.active { background: rgba(0,0,0,.25); color: #fff; cursor: default; }
 .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .bell { position: relative; cursor: pointer; font-size: 18px; }
 .bell b { position: absolute; top: -6px; right: -8px; background: var(--red); color: #fff; font-size: 10px; border-radius: 999px; padding: 1px 5px; }

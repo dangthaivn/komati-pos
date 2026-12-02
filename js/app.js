@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v90";
+const APP_VERSION = "v91";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -689,7 +689,7 @@ function productFormHTML(p) {
     </div>
     <div class="form-row">
       <label>Đơn vị tính cơ bản<input name="unit" type="text" required value="${esc(p?.unit || "Cái")}"></label>
-      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="0.01" value="${p?.stock ?? 0}"></label>
+      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}" value="${p?.stock ?? 0}"></label>
     </div>
     <div class="units-box">
       <label style="font-weight:700">Đơn vị tính phụ</label>
@@ -706,7 +706,7 @@ function productFormHTML(p) {
       <div class="form-row" style="margin-top:8px">
         <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô 26/12"></label>
         <label>HSD<input id="pfLotExp" type="date"></label>
-        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="0.01"></label>
+        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}"></label>
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddLot">＋ Thêm lô</button>
       <p class="muted" id="pfLotTotal" style="margin:8px 0 0"></p>
@@ -785,6 +785,19 @@ function openProductForm(p) {
   }
   hasLotsBox.addEventListener("change", syncLotsUI);
   syncLotsUI();
+  // Đổi đơn vị tính cơ bản thì bước nhảy của ô Tồn kho và ô Số lượng lô
+  // đổi theo: hàng cân (Kg) từng 0.1, hàng đếm (Hộp, Lon...) từng 1.
+  // Min vẫn là 0 (0 là thấp nhất, không về âm được).
+  const unitInput = card.querySelector('[name="unit"]');
+  function syncQtySteps() {
+    const s = compQtyStep(unitVal()).step;
+    const st = card.querySelector('[name="stock"]');
+    if (st) st.step = s;
+    const lq = card.querySelector("#pfLotQty");
+    if (lq) lq.step = s;
+    card.querySelectorAll(".pu-factor").forEach((inp) => { inp.step = s; });
+  }
+  if (unitInput) unitInput.addEventListener("input", syncQtySteps);
   // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền (tiền tự nhân) ---
   let formUnits = (p?.units || []).map((u) => ({ ...u }));
   const basePrice = () => readMoneyField(card.querySelector('[name="price"]'));
@@ -792,7 +805,7 @@ function openProductForm(p) {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
       <input type="text" class="pu-name" data-i="${i}" placeholder="Tên gọi (VD: Thùng)" value="${esc(u.name)}">
-      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="0.01" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
+      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="${compQtyStep(baseUnit).step}" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
       <input type="text" class="pu-price" data-i="${i}" readonly value="${fmt(Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
       <button type="button" class="btn btn-ghost btn-sm" data-unitrm="${i}" style="color:var(--red)">✕</button>
     </div>`).join("") || `<p class="muted">Chưa có đơn vị phụ.</p>`;
@@ -2682,7 +2695,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(p.id + "|") ? "checked" : ""}></td>
       <td><span class="pname">${esc(p.name)}</span><br><span class="psub">${esc(p.code)} · ${esc(p.unit)}</span></td>
       <td class="num" data-sys="${DB.roundQty(p.stock)}">${DB.roundQty(p.stock)} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="0.01" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="">Hết hàng</button></td>
     </tr>`;
@@ -2692,7 +2705,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="${l.id}" ${scSel.has(p.id + "|" + l.id) ? "checked" : ""}></td>
       <td>↳ <b>${esc(l.code)}</b><br><span class="psub">HSD: ${l.expiryDate ? dLabel(l.expiryDate) : "không có"}</span></td>
       <td class="num" data-sys="${l.qty}">${l.qty} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="0.01" value="${l.qty}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${l.qty}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="${l.id}">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="${l.id}">Hết hàng</button></td>
     </tr>`).join("");
