@@ -56,6 +56,8 @@
         <button class="nav-tab active" data-view="dashboard" type="button">Tổng quan</button>
         <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
         <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
+        <button class="nav-tab" data-view="onlineOrders" type="button">Đơn online <span id="onlineBadge" class="badge badge-red" hidden>0</span></button>
+        <button class="nav-tab" data-view="shopSettings" type="button">Cài đặt Website</button>
         <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
         <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
         <button class="nav-tab" data-view="cashbook" type="button">Sổ quỹ</button>
@@ -184,6 +186,102 @@
           <tbody id="orderTable"></tbody>
         </table>
         <div id="ordersEmpty" class="empty-state" hidden>Chưa có hóa đơn nào trong kỳ.</div>
+      </div>
+    </section>
+
+    <!-- ===== ĐƠN ONLINE (khách đặt trên trang bán hàng) ===== -->
+    <section id="view-onlineOrders" class="view" hidden>
+      <div class="page-head">
+        <h2>Đơn online</h2>
+        <div class="period-picker">
+          <button id="onlineRefreshBtn" class="btn btn-outline" type="button" title="Tải lại danh sách đơn online">⟳ Làm mới</button>
+          <select id="onlineBellSelect" class="online-date-select" aria-label="Chọn chuông báo đơn mới">
+            <option value="short">Ngắn (2 tiếng)</option>
+            <option value="medium">Vừa (2 tiếng ×2)</option>
+            <option value="long">Dài (2 tiếng ×3)</option>
+            <option value="triple">3 nốt (Sol–Đô–Mi ×2)</option>
+          </select>
+          <button id="onlineTestBellBtn" class="btn btn-outline" type="button" title="Phát thử chuông báo đơn mới">🔔 Thử chuông</button>
+        </div>
+      </div>
+      <p class="muted">Đơn khách đặt trên trang bán hàng (shop). Có đơn mới là app kêu chuông báo. Cân lại số lượng thực tế rồi copy tin nhắn chốt đơn gửi Zalo khách (không có Zalo thì gọi điện) — khách đồng ý thì bấm “Chuyển qua POS &amp; In đơn” để in hóa đơn và giao hàng.</p>
+      <div class="online-stats" id="onlineStats"></div>
+      <div class="online-filters" id="onlineFilters"></div>
+      <div id="onlineList"></div>
+      <div id="onlineEmpty" class="empty-state" hidden>Chưa có đơn online nào.</div>
+    </section>
+
+    <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
+    <section id="view-shopSettings" class="view" hidden>
+      <div class="page-head">
+        <h2>Cài đặt Website</h2>
+        <div class="period-picker">
+          <a class="btn btn-outline" href="./shop/" target="_blank" rel="noopener">🌐 Mở trang bán hàng</a>
+        </div>
+      </div>
+      <p class="muted">Chỉnh nội dung và hiển thị của trang web bán hàng. Cột trái là các mục chỉnh sửa, khung bên phải xem trước đúng như khách thấy. Chỉ Quản trị mới thấy mục này.</p>
+
+      <div class="webshop-editor">
+        <!-- Cột trái: toàn bộ mục chỉnh sửa -->
+        <aside class="webshop-controls">
+          <div class="card shop-edit-card">
+            <h3>Ảnh bìa</h3>
+            <img id="shopHeroThumb" class="shop-thumb-lg" alt="Ảnh bìa hiện tại">
+            <div class="shop-btn-row">
+              <label class="btn btn-outline" for="shopHeroFile" style="cursor:pointer">📷 Tải ảnh bìa mới</label>
+              <input id="shopHeroFile" type="file" accept="image/*" hidden>
+              <button id="shopHeroResetBtn" class="shop-text-btn" type="button">↩ Về ảnh mặc định</button>
+            </div>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Logo</h3>
+            <div class="shop-logo-row">
+              <img id="shopLogoThumb" class="shop-thumb" alt="Logo hiện tại">
+              <div class="shop-logo-btns">
+                <label class="btn btn-outline" for="shopLogoFile" style="cursor:pointer">📷 Tải logo mới</label>
+                <input id="shopLogoFile" type="file" accept="image/*" hidden>
+                <button id="shopLogoResetBtn" class="shop-text-btn" type="button">↩ Về logo mặc định</button>
+              </div>
+            </div>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Slogan</h3>
+            <div class="shop-form-row">
+              <label for="shopSlogan1">Dòng 1</label>
+              <input id="shopSlogan1" type="text" autocomplete="off">
+            </div>
+            <div class="shop-form-row">
+              <label for="shopSlogan2">Dòng 2</label>
+              <input id="shopSlogan2" type="text" autocomplete="off">
+            </div>
+            <button id="shopSloganSaveBtn" class="btn btn-primary" type="button" style="margin-top:6px">Lưu slogan</button>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Tên &amp; câu giới thiệu</h3>
+            <div class="shop-form-row">
+              <label for="shopStoreName">Tên cửa hàng</label>
+              <input id="shopStoreName" type="text" autocomplete="off">
+            </div>
+            <div class="shop-form-row">
+              <label for="shopTagline1">Câu giới thiệu</label>
+              <input id="shopTagline1" type="text" autocomplete="off">
+            </div>
+            <button id="shopBrandSaveBtn" class="btn btn-primary" type="button" style="margin-top:6px">Lưu tên &amp; giới thiệu</button>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Nhóm hàng — thứ tự hiển thị trên web</h3>
+            <p class="muted" style="margin:0 0 4px">↑ ↓ đổi vị trí nhóm · tắt công tắc để ẩn nhóm khỏi web.</p>
+            <div id="shopCatList"></div>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Đánh giá từ khách hàng</h3>
+            <div id="shopReviewsList"></div>
+            <button id="shopReviewsSaveBtn" class="btn btn-primary" type="button">Lưu đánh giá</button>
+          </div>
+        </aside>
+
+        <!-- Khung xem trước trực tiếp (đúng như khách thấy) -->
+        <div class="webshop-preview" id="webshopPreview"></div>
       </div>
     </section>
 

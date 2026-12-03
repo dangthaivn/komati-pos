@@ -63,7 +63,7 @@ const DB = (() => {
       settings: {
         storeName: "Cửa hàng Farm Plus", storeAddress: "13 Trần Quang Khải, TP Huế",
         storePhone: "0775 657585", logo: "", receiptFooter: "Cảm ơn quý khách đã ủng hộ Farm Plus!",
-        receiptFontSize: 12, showLogo: true, showAddress: true,
+        receiptFontSize: 12, showLogo: true, showAddress: true, onlineBell: "long",
       },
       categories: cats,
       products,

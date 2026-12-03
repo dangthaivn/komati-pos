@@ -1,8 +1,29 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Chỉ người đã đăng nhập (nhân viên cửa hàng) mới đọc/ghi dữ liệu.
-    // Phân quyền chi tiết theo vai trò nằm ở app (js/auth.js).
+    // Trang bán hàng cho khách (shop): khách đọc công
+    // khai danh mục + hàng hóa để xem giá và đặt đơn. Khách KHÔNG thấy
+    // giá vốn, lô, hạn sử dụng hay bất cứ dữ liệu nào khác.
+    match /categories/{doc} { allow read: if true; }
+    match /products/{doc} { allow read: if true; }
+    // Cài đặt giao diện web (ảnh bìa, slogan, logo, tên, giới thiệu, đánh
+    // giá): khách đọc công khai để trang bán hàng (kể cả trên điện thoại)
+    // hiển thị đúng nội dung Sếp chỉnh trong tab Cài đặt Website.
+    match /shopSettings/{doc} { allow read: if true; }
+    // Khách đặt đơn: chỉ được TẠO đơn mới trong onlineOrders, không đọc /
+    // sửa / xóa (kể cả đơn của chính mình). Nhân viên đã đăng nhập mới
+    // xem, xác nhận và hủy đơn. Đơn tạo phải đủ các trường bắt buộc và
+    // trạng thái "chờ xác nhận", tối đa 50 món/đơn (chống spam đơn rác).
+    match /onlineOrders/{doc} {
+      allow create: if request.resource.data.keys().hasAll(['customerName', 'customerPhone', 'items', 'total', 'status'])
+        && request.resource.data.status == 'chờ xác nhận'
+        && request.resource.data.items.size() >= 1
+        && request.resource.data.items.size() <= 50;
+      allow read, update, delete: if request.auth != null;
+    }
+    // Còn lại (khách hàng, đơn bán, sổ quỹ, nhân viên, phiếu nhập, kiểm
+    // kho, nhật ký...) chỉ người đã đăng nhập (nhân viên cửa hàng) mới
+    // đọc/ghi. Phân quyền chi tiết theo vai trò nằm ở app (js/auth.js).
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
