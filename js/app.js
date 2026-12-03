@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v100";
+const APP_VERSION = "v101";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3524,14 +3524,20 @@ function renderCashbook() {
     : `<tr><td colspan="3" class="muted" style="text-align:center;padding:16px">Chưa có thu / chi trong ngày này.</td></tr>`;
   const methodLabel = (x) => x.method === "transfer" ? "Chuyển khoản" : x.method === "debt" ? "Ghi nợ"
     : (x.category === "Bán hàng" && (x.note || "").includes("Chuyển khoản") ? "Chuyển khoản" : x.category === "Bán hàng ghi nợ" ? "Ghi nợ" : "Tiền mặt");
-  $("#cashTable").innerHTML = entries.sort((a, b) => (b.time || "").localeCompare(a.time || "")).map((x) => `<tr>
+  $("#cashTable").innerHTML = entries.sort((a, b) => (b.time || "").localeCompare(a.time || "")).map((x) => {
+    // Phiếu từ đơn hàng (v128-dev): không cho xóa, hiện rõ mã đơn để
+    // admin biết phiếu này thuộc đơn nào mà sang tab Đơn hàng xử lý.
+    const fromOrder = isOrderVoucher(x);
+    const oCode = fromOrder ? orderCodeOf(x, db.orders) : "";
+    return `<tr>
     <td><b>${esc(x.code)}</b></td>
     <td>${dLabel(x.date)} ${x.time ? new Date(x.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : ""}</td>
-    <td>${esc(x.category)}</td>
+    <td>${esc(x.category)}${fromOrder && oCode ? `<br><span class="muted" style="font-size:12px">Đơn hàng ${esc(oCode)}</span>` : ""}</td>
     <td>${methodLabel(x)}</td>
     <td>${esc(x.person || "—")}</td>
     <td class="num" style="color:${x.type === "in" ? "var(--green)" : "var(--red)"};font-weight:700">${x.type === "in" ? "+" : "−"}${fmt(x.amount)}</td>
-    <td>${isAdminUser() ? `<button class="link-btn" data-del="${x.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`).join("")
+    <td>${!fromOrder && isAdminUser() ? `<button class="link-btn" data-del="${x.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`;
+  }).join("")
     || `<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">Chưa có phiếu thu / chi trong ngày này.</td></tr>`;
   // Tiền ship đã ứng cho khách nợ (đã trả shipper nhưng khách chưa trả
   // hết): chỉ tính các đơn nợ đã có phiếu chi hộ, theo tỉ lệ công nợ
@@ -3550,6 +3556,28 @@ function renderCashbook() {
   if (shipNote) shipNote.textContent = shipAdvanced > 0 ? `Tiền ship đã ứng cho khách nợ (đã trả shipper, chờ khách trả): ${fmt(shipAdvanced)}đ` : "";
 }
 $("#cashDate").addEventListener("change", () => renderCashbook());
+// Phiếu thu / chi sinh ra từ đơn hàng (v128-dev): mọi phiếu do POS tạo
+// ("Bán hàng", "Bán hàng ghi nợ", "Chi hộ phí ship") và do hủy / trả đơn
+// tạo ("Hoàn tiền trả hàng") đều mang orderId. Xóa phiếu này ở Sổ quỹ
+// sẽ làm lệch số liệu với đơn hàng bên tab Đơn hàng (đơn vẫn còn, tiền
+// đã mất) nên KHÔNG cho xóa — muốn điều chỉnh thì sang tab Đơn hàng hủy
+// / trả đơn đó. Chỉ phiếu trả nợ + phiếu nhập tay ở Sổ quỹ (không có
+// orderId, không thuộc 4 loại trên) mới xóa được. Kiểm cả loại phiếu để
+// khóa luôn phiếu đơn hàng cũ nào đó lỡ không có orderId.
+const ORDER_VOUCHER_CATS = ["Bán hàng", "Bán hàng ghi nợ", "Hoàn tiền trả hàng", "Chi hộ phí ship"];
+function isOrderVoucher(x) {
+  return !!(x && (x.orderId || ORDER_VOUCHER_CATS.includes(x.category)));
+}
+// Mã đơn hàng của 1 phiếu (để hiện "Đơn hàng HD..."): tra theo orderId,
+// nếu đơn không còn trong kho thì moi mã từ ghi chú (ghi chú luôn chứa
+// mã đơn, VD "Bán hàng HD261201012").
+function orderCodeOf(x, orders) {
+  if (!x) return "";
+  const o = (orders || []).find((k) => k.id === x.orderId);
+  if (o && o.code) return o.code;
+  const m = String(x.note || "").match(/HD\d+/);
+  return m ? m[0] : (x.orderId || "");
+}
 // Phiếu thu trả nợ có gắn khách hàng không? (cả tên loại cũ "Thu tiền khách trả"
 // còn sót từ trước v100 — cùng là phiếu khách trả nợ.)
 function isDebtRepayVoucher(x) {
@@ -3577,6 +3605,9 @@ $("#cashTable").addEventListener("click", async (e) => {
   // viên ở trên, đây là lớp chặn thứ hai phòng khi gọi trực tiếp.
   if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa phiếu thu / chi. Nhân viên có sai sót thì báo quản trị viên xóa giúp."); return; }
   const x = DB.get().cashEntries.find((e) => e.id === btn.dataset.del);
+  // Phiếu từ đơn hàng không xóa được ở Sổ quỹ (v128-dev) — lớp chặn thứ
+  // hai phòng khi gọi trực tiếp; nút Xóa đã ẩn ở bảng trên rồi.
+  if (isOrderVoucher(x)) { notify(`Phiếu này sinh ra từ đơn hàng ${orderCodeOf(x, DB.get().orders)} — không xóa được ở Sổ quỹ. Muốn điều chỉnh thì sang tab Đơn hàng hủy / trả đơn đó.`); return; }
   const isRepay = isDebtRepayVoucher(x);
   const cName = isRepay ? ((DB.get().customers.find((k) => k.id === x.customerId) || {}).name || "") : "";
   const msg = isRepay
