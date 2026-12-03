@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v98";
+const APP_VERSION = "v99";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -721,7 +721,7 @@ function productFormHTML(p) {
       <table class="tbl" style="min-width:0"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Số lượng</th><th></th></tr></thead>
       <tbody id="pfLots"></tbody></table>
       <div class="form-row" style="margin-top:8px">
-        <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô 26/12"></label>
+        <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô A"></label>
         <label>HSD<input id="pfLotExp" type="date"></label>
         <label>Số lượng<input id="pfLotQty" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}"></label>
       </div>
@@ -907,7 +907,7 @@ function openProductForm(p) {
     const code = $("#pfLotCode", card).value.trim();
     const exp = $("#pfLotExp", card).value || null;
     const qty = parseFloat($("#pfLotQty", card).value) || 0;
-    if (!code) { notify("Nhập mã lô (VD: Lô 26/12)."); return; }
+    if (!code) { notify("Nhập mã lô (VD: Lô A)."); return; }
     if (qty <= 0) { notify("Nhập số lượng lô lớn hơn 0."); return; }
     formLots.push({ id: DB.uid("lo"), code, expiryDate: exp, qty });
     $("#pfLotCode", card).value = ""; $("#pfLotExp", card).value = ""; $("#pfLotQty", card).value = "";
@@ -1054,9 +1054,9 @@ function openStockIn(p) {
   const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
   // Nhập hàng nhanh nhiều lô: mỗi dòng là 1 lô mới (mã lô + số lượng + HSD).
   // Gõ trùng mã lô đã có thì cộng dồn vào lô đó (siApplyStockIn xử lý);
-  // để trống mã thì tự sinh "Lô N". Nút "＋ Thêm lô" thêm 1 dòng lô mới.
+  // để trống mã thì tự sinh "Lô A". Nút "＋ Thêm lô" thêm 1 dòng lô mới.
   const lotRowHTML = () => `<div class="si-lot-row">
-    <label>Mã lô<input type="text" class="si-lot-code" placeholder="Để trống = tự sinh"></label>
+    <label>Mã lô<input type="text" class="si-lot-code" placeholder="Để trống = tự sinh (Lô A…)"></label>
     <label>Số lượng<input type="number" class="si-lot-qty" min="0" step="${compQtyStep(p.unit).step}"></label>
     <label>Hạn sử dụng<input type="date" class="si-lot-exp"></label>
     <button type="button" class="btn btn-ghost btn-sm si-lot-rm" style="color:var(--red)" title="Bỏ lô này">✕</button>
@@ -1123,17 +1123,28 @@ function openStockIn(p) {
   };
 }
 
-// Mã lô tự sinh tiếp theo, tránh trùng mã lô nhân viên đã gõ tay.
+// Chữ cái cho mã lô tự sinh: 1 -> A, 2 -> B, ..., 26 -> Z, 27 -> AA, 28 -> AB...
+function lotLetter(n) {
+  let s = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+// Mã lô tự sinh tiếp theo (Lô A, Lô B, ...), tránh trùng mã lô nhân viên đã gõ tay.
 function nextLotCode(p) {
   let n = p.lots.length + 1;
-  while (p.lots.some((l) => String(l.code || "").trim().toLowerCase() === ("lô " + n).toLowerCase())) n++;
-  return "Lô " + n;
+  while (p.lots.some((l) => String(l.code || "").trim().toLowerCase() === ("lô " + lotLetter(n)).toLowerCase())) n++;
+  return "Lô " + lotLetter(n);
 }
 
 // Nhập kho 1 dòng: tăng tồn; nếu có HSD thì ghi vào lô mới (hàng quản lý
 // theo lô) hoặc thẳng vào mặt hàng (hàng không có lô). Tồn kho và HSD của
 // mặt hàng có lô luôn được tính lại từ các lô qua DB.recalcStock.
-// lotCode: mã lô nhân viên gõ (trống = tự sinh "Lô N"); gõ trùng mã lô đã
+// lotCode: mã lô nhân viên gõ (trống = tự sinh "Lô A"); gõ trùng mã lô đã
 // có thì cộng dồn vào lô đó thay vì tạo lô trùng mã. Trả về mã lô đã dùng
 // ("" khi hàng không quản lý theo lô).
 function siApplyStockIn(p, qty, expiryDate, lotCode) {
@@ -1166,7 +1177,7 @@ function siApplyStockIn(p, qty, expiryDate, lotCode) {
   // trong 1 lô không HSD riêng để không mất số lượng.
   const code = String(lotCode || "").trim();
   if (expiryDate || code) {
-    const newLot = { id: DB.uid("lo"), code: code || "Lô 1", expiryDate: expiryDate || null, qty };
+    const newLot = { id: DB.uid("lo"), code: code || "Lô A", expiryDate: expiryDate || null, qty };
     const lots = [newLot];
     const oldStock = p.stock || 0;
     if (oldStock > 0) lots.push({ id: DB.uid("lo"), code: nextLotCode({ lots }), expiryDate: null, qty: oldStock });

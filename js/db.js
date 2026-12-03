@@ -85,13 +85,13 @@ const DB = (() => {
     if (!p) return p;
     if (!Array.isArray(p.lots)) {
       p.lots = ((p.stock || 0) > 0 || p.expiryDate)
-        ? [{ id: uid("lo"), code: "Lô 1", expiryDate: p.expiryDate || null, qty: p.stock || 0 }]
+        ? [{ id: uid("lo"), code: "Lô A", expiryDate: p.expiryDate || null, qty: p.stock || 0 }]
         : [];
     } else if (!p.lots.length && p.expiryDate) {
       // Hàng đã có HSD nhưng chưa có lô nào (nhập phiếu bản cũ, nhập từ
-      // file): tạo "Lô 1" giữ toàn bộ tồn theo HSD đó, để lúc bán hiện ô
+      // file): tạo "Lô A" giữ toàn bộ tồn theo HSD đó, để lúc bán hiện ô
       // chọn lô ngay mà không cần nhập lại. Hàng không có HSD thì thôi.
-      p.lots = [{ id: uid("lo"), code: "Lô 1", expiryDate: p.expiryDate, qty: p.stock || 0 }];
+      p.lots = [{ id: uid("lo"), code: "Lô A", expiryDate: p.expiryDate, qty: p.stock || 0 }];
     }
     return p;
   }

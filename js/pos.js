@@ -296,7 +296,7 @@ function allocFEFO(p, it, total) {
   return it.qty;
 }
 // Ô số lượng từng lô dưới dòng hàng: mỗi lô 1 dòng nhỏ — mã lô + HSD +
-// số còn lấy được, kèm ô nhập số lượng lấy ở lô đó (VD: Lô 1 lấy 2,
+// số còn lấy được, kèm ô nhập số lượng lấy ở lô đó (VD: Lô A lấy 2,
 // Lô 2 lấy 1).
 function lotQtyHTML(it, i) {
   if (it.isBundle) return "";
