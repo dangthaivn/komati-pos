@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v101";
+const APP_VERSION = "v102";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2489,13 +2489,16 @@ function resizeShopImage(file, maxDim, quality) {
     img.src = url;
   });
 }
-// Thứ tự hiển thị: shopOrder (số) tăng dần; chưa có thì giữ thứ tự hiện tại.
-function shopOrderOf(item, fallbackIdx) {
-  return (typeof item.shopOrder === "number" ? item.shopOrder : 1e9 + fallbackIdx);
+// Thứ tự hiển thị: shopOrder (số) tăng dần; chưa có thì 1e9 rồi xếp theo
+// tiebreak — GIỐNG HỆT shop thật (shop.js: món theo mã giảm dần, nhóm
+// theo tên). Khung xem trước và shop khách phải xếp cùng 1 thứ tự thì
+// Sếp thấy sao, khách thấy vậy (v129-dev).
+function shopOrderOf(item) {
+  return (typeof item.shopOrder === "number" ? item.shopOrder : 1e9);
 }
 function sortByShopOrder(list, tiebreak) {
   return list.map((x, i) => [x, i]).sort((a, b) => {
-    const d = shopOrderOf(a[0], a[1]) - shopOrderOf(b[0], b[1]);
+    const d = shopOrderOf(a[0]) - shopOrderOf(b[0]);
     return d !== 0 ? d : tiebreak(a[0], b[0]);
   }).map(([x]) => x);
 }
@@ -2658,6 +2661,29 @@ async function renderShopSettings() {
   renderShopCatList(db);
 }
 
+// Nhóm nào trong khung xem trước đã bấm "Xem thêm" (giữ qua các lần vẽ lại).
+const shopPreviewExpanded = new Set();
+// Đổi vị trí món trong nhóm (v129-dev): nút trên từng ô sản phẩm ở khung
+// xem trước — Lên đầu / Lên trên 1 bậc / Xuống dưới 1 bậc. Viết lại
+// shopOrder = 0,1,2,... cho các món còn hàng của nhóm (như đổi vị trí
+// nhóm hàng). Trả về {moved, name, newIdx}; không đổi được thì moved=false.
+async function moveShopProduct(pid, catId, mode) {
+  const db = DB.get();
+  const list = sortByShopOrder(
+    db.products.filter((p) => p.categoryId === catId && shopStockOk(p)),
+    (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+  const idx = list.findIndex((p) => p.id === pid);
+  if (idx < 0) return { moved: false };
+  const p = list[idx];
+  let newIdx = idx;
+  if (mode === "top") { if (idx === 0) return { moved: false }; list.splice(0, 0, list.splice(idx, 1)[0]); newIdx = 0; }
+  else if (mode === "up") { if (idx === 0) return { moved: false }; const t = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = t; newIdx = idx - 1; }
+  else if (mode === "down") { if (idx === list.length - 1) return { moved: false }; const t = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = t; newIdx = idx + 1; }
+  else return { moved: false };
+  await reorderShopItems("products", list);
+  return { moved: true, name: p.name, newIdx };
+}
+
 // Khung xem trước trực tiếp: vẽ đúng như shop thật (ảnh bìa + slogan,
 // logo + tên + giới thiệu, rồi các nhóm hàng). Nút 📷 ở góc ảnh bìa/logo
 // để đổi ảnh ngay tại chỗ (kiểu Facebook); kéo ảnh bìa lên/xuống để
@@ -2678,17 +2704,30 @@ function renderWebShopPreview(db, settings, defaults) {
   const fmtQty = (q) => DB.roundQty(q).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
   let groupsHtml = "";
   for (const c of cats) {
-    const items = sortByShopOrder(
+    // allItems = toàn bộ món còn hàng của nhóm (đúng thứ tự shop thật);
+    // hiển thị tối đa 8 món như shop, bấm "Xem thêm" thì mở hết (v129-dev).
+    const allItems = sortByShopOrder(
       db.products.filter((p) => p.categoryId === c.id && shopStockOk(p)),
-      (a, b) => String(b.code || "").localeCompare(String(a.code || ""))).slice(0, 8);
-    if (!items.length) continue;
-    groupsHtml += `<section class="pv-group">
-      <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
-      <div class="pv-grid">${items.map((p) => `<div class="pv-card">
+      (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    if (!allItems.length) continue;
+    const expanded = shopPreviewExpanded.has(c.id);
+    const items = expanded ? allItems : allItems.slice(0, 8);
+    groupsHtml += `<section class="pv-group" data-pv-group="${esc(c.id)}">
+      <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${allItems.length} món còn hàng</div></div>
+      <div class="pv-grid">${items.map((p) => {
+        const idx = allItems.findIndex((q) => q.id === p.id);
+        return `<div class="pv-card">
         <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
+        <div class="pv-move">
+          <button class="pv-mv" type="button" data-mv="top" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Đưa lên đầu nhóm">⤒ Lên đầu</button>
+          <button class="pv-mv" type="button" data-mv="up" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Lên trên 1 bậc">↑ Lên trên</button>
+          <button class="pv-mv" type="button" data-mv="down" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === allItems.length - 1 ? "disabled" : ""} title="Xuống dưới 1 bậc">↓ Xuống dưới</button>
+        </div>
         <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div></div>
-      </div>`).join("")}</div>
+      </div>`;
+      }).join("")}</div>
+      ${allItems.length > 8 && !expanded ? `<div class="pv-more-wrap"><button class="pv-more" type="button" data-pv-more="${esc(c.id)}">Xem thêm ${allItems.length - 8} món ↓</button></div>` : ""}
     </section>`;
   }
   // Đánh giá từ khách hàng (3 ô, sửa ở cột trái trong tab Cài đặt Website).
@@ -2723,6 +2762,21 @@ function renderWebShopPreview(db, settings, defaults) {
     ${groupsHtml || '<p class="muted" style="padding:16px">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>'}
     ${reviewsHtml}
     <p class="muted" style="padding:0 16px 16px">Đây là khung xem trước — khách không bấm mua được ở đây. Mở trang bán hàng thật bằng nút “Mở trang bán hàng” ở trên.</p>`;
+
+  // Nút "Xem thêm" từng nhóm (giống shop thật) + nút đổi vị trí món (v129-dev).
+  wrap.querySelectorAll("[data-pv-more]").forEach((b) => (b.onclick = () => {
+    shopPreviewExpanded.add(b.dataset.pvMore);
+    renderShopSettings();
+  }));
+  wrap.querySelectorAll("[data-mv]").forEach((b) => (b.onclick = async () => {
+    const res = await moveShopProduct(b.dataset.pid, b.dataset.cat, b.dataset.mv);
+    if (!res.moved) return;
+    // Món vừa đổi mà rơi khỏi 8 ô đầu thì mở rộng nhóm để Sếp thấy nó ở đâu.
+    if (res.newIdx >= 8) shopPreviewExpanded.add(b.dataset.cat);
+    DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "🌐");
+    notify(`Đã đổi vị trí “${res.name}”.`);
+    renderShopSettings();
+  }));
 
   // Kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị (kiểu Facebook).
   const hero = $("#pvHero");
