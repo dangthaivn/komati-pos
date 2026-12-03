@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v97";
+const APP_VERSION = "v98";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -597,7 +597,7 @@ function renderProducts() {
       <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${DB.roundQty(p.stock)} ${esc(p.unit)}`}</td>
       <td>${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
       <td style="white-space:nowrap">
-        ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng</button>`}
+        ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng nhanh</button>`}
         <button class="link-btn" data-act="edit" data-id="${p.id}" type="button">Sửa</button>
         <button class="link-btn" data-act="del" data-id="${p.id}" type="button" style="color:var(--red)">Xóa</button>
       </td></tr>`;
@@ -1051,30 +1051,74 @@ function openProductForm(p) {
 $("#addProductBtn").addEventListener("click", () => openProductForm(null));
 
 function openStockIn(p) {
-  const card = openModal(`<h3>Nhập hàng — ${esc(p.name)}</h3>
+  const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
+  // Nhập hàng nhanh nhiều lô: mỗi dòng là 1 lô mới (mã lô + số lượng + HSD).
+  // Gõ trùng mã lô đã có thì cộng dồn vào lô đó (siApplyStockIn xử lý);
+  // để trống mã thì tự sinh "Lô N". Nút "＋ Thêm lô" thêm 1 dòng lô mới.
+  const lotRowHTML = () => `<div class="si-lot-row">
+    <label>Mã lô<input type="text" class="si-lot-code" placeholder="Để trống = tự sinh"></label>
+    <label>Số lượng<input type="number" class="si-lot-qty" min="0" step="${compQtyStep(p.unit).step}"></label>
+    <label>Hạn sử dụng<input type="date" class="si-lot-exp"></label>
+    <button type="button" class="btn btn-ghost btn-sm si-lot-rm" style="color:var(--red)" title="Bỏ lô này">✕</button>
+  </div>`;
+  const card = openModal(`<h3>Nhập hàng nhanh — ${esc(p.name)}</h3>
     <form id="stockInForm" novalidate>
-      <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0" step="${compQtyStep(p.unit).step}" required></label>
+      ${hasLots ? `<div style="margin-bottom:10px"><label style="font-weight:700">Lô đang có</label>
+      <table class="tbl" style="min-width:0;margin-top:4px"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Tồn</th></tr></thead>
+      <tbody>${p.lots.map((l) => `<tr><td>${esc(l.code)}</td><td>${l.expiryDate ? dLabel(l.expiryDate) : "—"}</td><td class="num">${DB.roundQty(l.qty)} ${esc(p.unit)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="text" inputmode="numeric" value="${fmt(p.costPrice || 0)}"></label>
-      <label>Hạn sử dụng<input name="expiry" type="date"></label>
-      <label>Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
+      <label style="font-weight:700;margin-top:8px">Lô nhập mới</label>
+      <div id="siLotRows">${lotRowHTML()}</div>
+      <button type="button" class="btn btn-outline btn-sm" id="siAddLot" style="margin-top:2px">＋ Thêm lô</button>
+      <label style="margin-top:8px">Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
       <p class="muted">Chỉ tăng tồn kho và ghi nhận giá nhập, hạn sử dụng — không ghi phiếu chi vào Sổ quỹ.</p>
       <div class="modal-actions"><button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="submit" class="btn btn-primary">Nhập kho</button></div>
     </form>`);
   $("#siCancel", card).onclick = () => closeModal();
   card.querySelector('[name="cost"]').addEventListener("input", (e) => fmtMoneyField(e.target));
+  $("#siAddLot", card).onclick = () => {
+    $("#siLotRows", card).insertAdjacentHTML("beforeend", lotRowHTML());
+    const rows = card.querySelectorAll(".si-lot-row");
+    const last = rows[rows.length - 1];
+    const qtyInp = last.querySelector(".si-lot-qty");
+    if (qtyInp) qtyInp.focus();
+  };
+  $("#siLotRows", card).addEventListener("click", (e) => {
+    const rm = e.target.closest(".si-lot-rm");
+    if (!rm) return;
+    const rows = card.querySelectorAll(".si-lot-row");
+    if (rows.length <= 1) { notify("Phiếu nhập cần ít nhất 1 lô."); return; }
+    rm.closest(".si-lot-row").remove();
+  });
   $("#stockInForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const qty = parseFloat(fd.get("qty")), cost = readMoneyField(card.querySelector('[name="cost"]'));
-    // Form có novalidate (để gõ số lẻ tùy ý như 1,02 dù bước nhảy là 0,1)
-    // nên kiểm tra số lượng bằng tay ở đây.
-    if (!(qty > 0)) { notify("Nhập số lượng lớn hơn 0."); return; }
-    const expiry = fd.get("expiry") || null;
-    const lotCode = siApplyStockIn(p, qty, expiry);
+    const cost = readMoneyField(card.querySelector('[name="cost"]'));
+    const note = fd.get("note") || "";
+    // Đọc từng dòng lô từ form (không giữ state riêng để khỏi lệch).
+    const rows = [...card.querySelectorAll(".si-lot-row")].map((row) => ({
+      code: row.querySelector(".si-lot-code").value.trim(),
+      qty: parseFloat(row.querySelector(".si-lot-qty").value) || 0,
+      expiry: row.querySelector(".si-lot-exp").value || null,
+    }));
+    // Dòng trống hoàn toàn thì bỏ qua; dòng đã gõ mã/HSD mà thiếu số lượng
+    // thì chặn lại để nhập đủ (lô không có số lượng thì không lưu được).
+    const usable = [];
+    for (const r of rows) {
+      if (!r.code && !r.expiry && !(r.qty > 0)) continue;
+      if (!(r.qty > 0)) { notify("Nhập số lượng lô."); return; }
+      usable.push(r);
+    }
+    if (!usable.length) { notify("Nhập số lượng lớn hơn 0."); return; }
+    let totalQty = 0;
+    for (const r of usable) {
+      const lotCode = siApplyStockIn(p, r.qty, r.expiry, r.code || null);
+      totalQty += r.qty;
+      await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: r.qty, cost, lotCode: lotCode || "", expiryDate: r.expiry, date: todayStr(), time: new Date().toISOString(), note });
+    }
     await DB.put("products", p);
-    await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty, cost, lotCode: lotCode || "", expiryDate: expiry, date: todayStr(), time: new Date().toISOString(), note: fd.get("note") || "" });
-    DB.logActivity(`Nhập kho ${qty} ${p.unit} ${p.name}`, qty * cost, "📥");
+    DB.logActivity(`Nhập kho ${totalQty} ${p.unit} ${p.name}`, totalQty * cost, "📥");
     closeModal(); renderProducts();
   };
 }
