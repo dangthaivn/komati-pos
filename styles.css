@@ -356,6 +356,11 @@ body.modal-open { overflow: hidden; }
 .pay-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .pay-box { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #334155; }
 .pay-box.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
+/* COD: chọn shipper trả tiền hàng bằng tiền mặt hay chuyển khoản (hiện chỉ
+   khi đang chọn COD). Tiền vào két hay vào ngân hàng tùy nút này. */
+.cod-method { display: inline-flex; gap: 6px; margin-left: 6px; }
+.cod-method-btn { padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font-size: 13px; font-weight: 700; color: #334155; }
+.cod-method-btn.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
 .pos-summary .mini-input { width: 140px; min-width: 0; text-align: right; }
 .inline-ctl { display: inline-flex; gap: 6px; align-items: center; }
 .inline-ctl .mini-input { width: 140px; min-width: 0; text-align: right; }

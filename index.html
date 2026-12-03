@@ -336,6 +336,9 @@
             <button type="button" class="pay-box" data-pay="debt">📒<span>Ghi nợ</span></button>
             <button type="button" class="pay-box" data-pay="cod">🚚<span>COD</span></button>
           </div>
+          <div id="posCodMethodRow" hidden style="margin:2px 0 8px"><span class="muted" style="font-size:13px">Shipper trả bằng:</span>
+            <span class="cod-method" id="posCodMethod"><button type="button" class="cod-method-btn selected" data-cod="cash">💵 Tiền mặt</button><button type="button" class="cod-method-btn" data-cod="transfer">🏦 Chuyển khoản</button></span>
+          </div>
           <div class="pos-summary">
             <div id="posPaidSuggest" class="paid-suggest" hidden></div>
             <div class="row" id="posPaidRow"><span>Khách đưa</span><input id="posPaid" type="text" inputmode="numeric" value="0" class="mini-input"></div>
