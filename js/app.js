@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v103";
+const APP_VERSION = "v104";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -229,7 +229,7 @@ $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
 function openMoreMenu() {
-  // Thứ tự trong menu Khác (v103): Khách hàng - Nhân viên - In ấn -
+  // Thứ tự trong menu Khác (v130-dev): Khách hàng - Nhân viên - In ấn -
   // Cài đặt Website - Đăng xuất - Kiểm tra bản mới - Đóng. (Đơn online +
   // Sổ quỹ đã ra thanh dưới nên không còn ở đây.)
   const items = [["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["print", "🖨️ In ấn"], ["shopSettings", "Cài đặt Website", "shopSettings"]];
@@ -2340,6 +2340,8 @@ const ONLINE_BELLS = {
   long: { label: "Dài (2 tiếng ×3)", notes: [784, 1047, 784, 1047, 784, 1047] },
   triple: { label: "3 nốt (Sol–Đô–Mi ×2)", notes: [784, 1047, 1319, 784, 1047, 1319] },
 };
+// Âm lượng chuông báo đơn mới (v104: 0.4, tăng từ 0.25 cho to hơn 1 xí).
+const ONLINE_BELL_GAIN = 0.4;
 const ONLINE_BELL_DEFAULT = "long";
 function getOnlineBell() {
   const k = (DB.get().settings || {}).onlineBell;
@@ -2359,7 +2361,7 @@ function playNewOrderSound() {
       osc.type = "sine";
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-      gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + delay + 0.03);
+      gain.gain.exponentialRampToValueAtTime(ONLINE_BELL_GAIN, ctx.currentTime + delay + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.28);
       osc.connect(gain); gain.connect(ctx.destination);
       osc.start(ctx.currentTime + delay);
@@ -2369,7 +2371,11 @@ function playNewOrderSound() {
 }
 // Đồng bộ ô chọn chuông ở đầu tab Đơn online: chỉ Quản trị mới thấy;
 // nhân viên chỉ thấy nút "Thử chuông" (nghe thử kiểu chuông đang chọn).
+// Nút "Mở trang bán hàng" thì ngược lại: chỉ nhân viên mới thấy (Quản trị
+// đã có nút này trong tab Cài đặt Website) — v104.
 function syncOnlineBellSelect() {
+  const shopBtn = $("#onlineShopLinkBtn");
+  if (shopBtn) shopBtn.style.display = isAdminUser() ? "none" : "";
   const sel = $("#onlineBellSelect");
   if (!sel) return;
   sel.hidden = !isAdminUser();
@@ -2418,7 +2424,7 @@ function startOnlineOrderSoundWatch() {
 async function refreshOnlineBadge(cache) {
   // Số đơn chờ xác nhận hiện trên CẢ 2 chỗ: tab Đơn online ở thanh trên
   // (máy tính) và tab Đơn online ở thanh dưới (điện thoại) — cùng class
-  // .onlineBadge (v103).
+  // .onlineBadge (v130-dev).
   const badges = $$(".onlineBadge");
   if (!badges.length) return;
   try {
