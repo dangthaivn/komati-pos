@@ -271,7 +271,7 @@
     const p = prodById(id);
     if (!p) return;
     detailId = id;
-    detailQty = qtyStep(p.unit);
+    detailQty = 1;
     const step = qtyStep(p.unit);
     $("#detailSheet").innerHTML = `
       <button class="close-x" type="button" data-close="detailModal">✕</button>
