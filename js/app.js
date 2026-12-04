@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v111";
+const APP_VERSION = "v112";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -722,7 +722,7 @@ function productFormHTML(p) {
     </div>
     <div class="form-row">
       <label>Đơn vị tính cơ bản<input name="unit" type="text" required value="${esc(p?.unit || "Cái")}"></label>
-      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}" value="${p?.stock ?? 0}"></label>
+      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="any" value="${p?.stock ?? 0}"></label>
     </div>
     <div class="units-box">
       <label style="font-weight:700">Đơn vị tính phụ</label>
@@ -739,7 +739,7 @@ function productFormHTML(p) {
       <div class="form-row" style="margin-top:8px">
         <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô A"></label>
         <label>HSD<input id="pfLotExp" type="date"></label>
-        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}"></label>
+        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="any"></label>
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddLot">＋ Thêm lô</button>
       <p class="muted" id="pfLotTotal" style="margin:8px 0 0"></p>
@@ -838,7 +838,7 @@ function openProductForm(p) {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
       <input type="text" class="pu-name" data-i="${i}" placeholder="Tên gọi (VD: Thùng)" value="${esc(u.name)}">
-      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="${compQtyStep(baseUnit).step}" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
+      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="any" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
       <input type="text" class="pu-price" data-i="${i}" readonly value="${fmt(Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
       <button type="button" class="btn btn-ghost btn-sm" data-unitrm="${i}" style="color:var(--red)">✕</button>
     </div>`).join("") || `<p class="muted">Chưa có đơn vị phụ.</p>`;
