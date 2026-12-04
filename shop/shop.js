@@ -195,7 +195,7 @@
     }));
     root.querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
-      addToCart(b.dataset.add, qtyStep(prodById(b.dataset.add).unit));
+      addToCart(b.dataset.add, 1); // Bấm "+ Thêm vào giỏ" là thêm 1 (cả Kg lẫn hàng đếm) — v110
     }));
   }
   function renderGroups() {
@@ -352,10 +352,12 @@
           <span class="qv">${fmtQty(l.qty)} ${esc(p.unit)}</span>
           <button type="button" data-inc="${esc(p.id)}">+</button>
         </div>
+        <button type="button" class="cart-rm" data-rm="${esc(p.id)}" title="Xóa khỏi giỏ">✕</button>
       </div>`;
     }).join("");
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.dec, cartQty(b.dataset.dec) - qtyStep(prodById(b.dataset.dec).unit))));
     el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.inc, cartQty(b.dataset.inc) + qtyStep(prodById(b.dataset.inc).unit))));
+    el.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.rm, 0)));
     $("#cartSum").textContent = fmtMoney(cartTotal()) + "đ";
   }
   function openCart() {
