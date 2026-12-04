@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v107";
+const APP_VERSION = "v108";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1067,74 +1067,98 @@ function openProductForm(p) {
 $("#addProductBtn").addEventListener("click", () => openProductForm(null));
 
 function openStockIn(p) {
-  const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
-  // Nhập hàng nhanh nhiều lô: mỗi dòng là 1 lô mới (mã lô + số lượng + HSD).
-  // Gõ trùng mã lô đã có thì cộng dồn vào lô đó (siApplyStockIn xử lý);
-  // để trống mã thì tự sinh "Lô A". Nút "＋ Thêm lô" thêm 1 dòng lô mới.
-  const lotRowHTML = () => `<div class="si-lot-row">
-    <label>Mã lô<input type="text" class="si-lot-code" placeholder="Để trống = tự sinh (Lô A…)"></label>
-    <label>Số lượng<input type="number" class="si-lot-qty" min="0" step="${compQtyStep(p.unit).step}"></label>
-    <label>Hạn sử dụng<input type="date" class="si-lot-exp"></label>
-    <button type="button" class="btn btn-ghost btn-sm si-lot-rm" style="color:var(--red)" title="Bỏ lô này">✕</button>
-  </div>`;
+  // Nhập hàng nhanh 1 lô (v108, bản chính): hàng đầu = Số lượng / Đơn giá /
+  // Thành tiền (tự tính); dòng dưới giống Nhập hàng ở tab Hàng hóa — ô tích
+  // "Hàng có HSD" mờ sẵn, tích vào thì chọn lô (lô đã có hoặc Thêm lô mới)
+  // + chọn ngày hết hạn. Trái cây không HSD thì để trống ô tích là nhập
+  // thường (cộng vào lô không HSD hoặc tăng tồn thẳng như trước).
+  const hsdLots = (p.lots || []).filter((x) => x.expiryDate);
+  const st = { qty: 1, cost: p.costPrice || 0, hasHSD: false, lotId: "", lot: "", expiry: "" };
+  const step = compQtyStep(p.unit).step;
+  const lotAreaHTML = () => {
+    if (!st.hasHSD) return "";
+    let inner = `<label class="si-lot-label">Lô<select class="si-lot-sel">
+      <option value="">— Chọn lô —</option>
+      ${hsdLots.map((lot) => `<option value="${lot.id}" ${lot.id === st.lotId ? "selected" : ""}>${esc(lot.code)} · HSD ${fmtHSD(lot.expiryDate)} · Còn ${fmtQty(lot.qty)} ${esc(p.unit)}</option>`).join("")}
+      <option value="__new__" ${st.lotId === "__new__" ? "selected" : ""}>＋ Thêm lô mới</option>
+    </select></label>`;
+    if (st.lotId === "__new__") inner += `<label>Tên lô<input type="text" class="si-lot-new" placeholder="VD: Lô 3" value="${esc(st.lot)}"></label>
+      <label>Hạn sử dụng<input type="date" class="si-expiry" value="${st.expiry}"></label>`;
+    else if (st.lotId) inner += `<span class="muted">HSD ${fmtHSD(st.expiry)}</span>`;
+    return inner;
+  };
   const card = openModal(`<h3>Nhập hàng nhanh — ${esc(p.name)}</h3>
     <form id="stockInForm" novalidate>
-      ${hasLots ? `<div style="margin-bottom:10px"><label style="font-weight:700">Lô đang có</label>
-      <table class="tbl" style="min-width:0;margin-top:4px"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Tồn</th></tr></thead>
-      <tbody>${p.lots.map((l) => `<tr><td>${esc(l.code)}</td><td>${l.expiryDate ? dLabel(l.expiryDate) : "—"}</td><td class="num">${DB.roundQty(l.qty)} ${esc(p.unit)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-      <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="text" inputmode="numeric" value="${fmt(p.costPrice || 0)}"></label>
-      <label style="font-weight:700;margin-top:8px">Lô nhập mới</label>
-      <div id="siLotRows">${lotRowHTML()}</div>
-      <button type="button" class="btn btn-outline btn-sm" id="siAddLot" style="margin-top:2px">＋ Thêm lô</button>
+      <div class="si-row" style="border-bottom:none;padding-top:0">
+        <div class="qi-main">
+          <label>Số lượng<input type="number" class="qi-qty" min="0" step="${step}" value="1"></label>
+          <label>Đơn giá<input type="text" inputmode="numeric" class="qi-cost" value="${fmt(st.cost)}"></label>
+          <label>Thành tiền<span class="qi-amt" id="qiAmt">${fmt(st.qty * st.cost)}đ</span></label>
+        </div>
+        <div class="si-lotrow off" id="qiLotRow">
+          <label class="si-hsd-check"><input type="checkbox" class="qi-has-hsd"> Hàng có HSD</label>
+          <span id="qiLotArea"></span>
+        </div>
+      </div>
       <label style="margin-top:8px">Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
       <p class="muted">Chỉ tăng tồn kho và ghi nhận giá nhập, hạn sử dụng — không ghi phiếu chi vào Sổ quỹ.</p>
       <div class="modal-actions"><button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="submit" class="btn btn-primary">Nhập kho</button></div>
     </form>`);
-  $("#siCancel", card).onclick = () => closeModal();
-  card.querySelector('[name="cost"]').addEventListener("input", (e) => fmtMoneyField(e.target));
-  $("#siAddLot", card).onclick = () => {
-    $("#siLotRows", card).insertAdjacentHTML("beforeend", lotRowHTML());
-    const rows = card.querySelectorAll(".si-lot-row");
-    const last = rows[rows.length - 1];
-    const qtyInp = last.querySelector(".si-lot-qty");
-    if (qtyInp) qtyInp.focus();
+  const updAmt = () => { const el = $("#qiAmt", card); if (el) el.textContent = fmt((Number(st.qty) || 0) * (Number(st.cost) || 0)) + "đ"; };
+  const renderLotRow = () => {
+    const row = $("#qiLotRow", card);
+    if (!row) return;
+    row.classList.toggle("off", !st.hasHSD);
+    row.innerHTML = `<label class="si-hsd-check"><input type="checkbox" class="qi-has-hsd" ${st.hasHSD ? "checked" : ""}> Hàng có HSD</label><span id="qiLotArea">${lotAreaHTML()}</span>`;
   };
-  $("#siLotRows", card).addEventListener("click", (e) => {
-    const rm = e.target.closest(".si-lot-rm");
-    if (!rm) return;
-    const rows = card.querySelectorAll(".si-lot-row");
-    if (rows.length <= 1) { notify("Phiếu nhập cần ít nhất 1 lô."); return; }
-    rm.closest(".si-lot-row").remove();
+  $("#siCancel", card).onclick = () => closeModal();
+  card.addEventListener("input", (e) => {
+    if (e.target.classList.contains("qi-qty")) { st.qty = parseFloat(e.target.value) || 0; updAmt(); }
+    if (e.target.classList.contains("qi-cost")) { fmtMoneyField(e.target); st.cost = readMoneyField(e.target); updAmt(); }
+    if (e.target.classList.contains("si-lot-new")) st.lot = e.target.value;
+    if (e.target.classList.contains("si-expiry")) st.expiry = e.target.value || "";
+  });
+  card.addEventListener("change", (e) => {
+    // Tích "Hàng có HSD" thì dòng lô sáng lên để chọn lô; bỏ tích thì dòng
+    // mờ lại và lô/HSD đã chọn bị xóa (không ghi vào kho).
+    if (e.target.classList.contains("qi-has-hsd")) {
+      st.hasHSD = e.target.checked;
+      if (!st.hasHSD) { st.lotId = ""; st.lot = ""; st.expiry = ""; }
+      renderLotRow();
+      return;
+    }
+    // Chọn lô: lô đã có thì lấy luôn HSD gắn với lô đó; "Thêm lô mới"
+    // thì mở ô đặt tên lô + chọn HSD cho lô mới đó.
+    if (e.target.classList.contains("si-lot-sel")) {
+      const v = e.target.value;
+      if (v === "__new__") { st.lotId = "__new__"; st.lot = ""; st.expiry = ""; }
+      else if (v) {
+        const lot = hsdLots.find((x) => x.id === v);
+        st.lotId = v; st.lot = lot ? lot.code : ""; st.expiry = lot ? (lot.expiryDate || "") : "";
+      } else { st.lotId = ""; st.lot = ""; st.expiry = ""; }
+      renderLotRow();
+      if (v === "__new__") {
+        const inp = card.querySelector(".si-lot-new");
+        if (inp) inp.focus();
+      }
+    }
   });
   $("#stockInForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const cost = readMoneyField(card.querySelector('[name="cost"]'));
     const note = fd.get("note") || "";
-    // Đọc từng dòng lô từ form (không giữ state riêng để khỏi lệch).
-    const rows = [...card.querySelectorAll(".si-lot-row")].map((row) => ({
-      code: row.querySelector(".si-lot-code").value.trim(),
-      qty: parseFloat(row.querySelector(".si-lot-qty").value) || 0,
-      expiry: row.querySelector(".si-lot-exp").value || null,
-    }));
-    // Dòng trống hoàn toàn thì bỏ qua; dòng đã gõ mã/HSD mà thiếu số lượng
-    // thì chặn lại để nhập đủ (lô không có số lượng thì không lưu được).
-    const usable = [];
-    for (const r of rows) {
-      if (!r.code && !r.expiry && !(r.qty > 0)) continue;
-      if (!(r.qty > 0)) { notify("Nhập số lượng lô."); return; }
-      usable.push(r);
+    if (!(Number(st.qty) > 0)) { notify("Nhập số lượng lớn hơn 0."); return; }
+    if (Number(st.cost) < 0) { notify("Giá nhập không được âm."); return; }
+    if (st.hasHSD) {
+      if (!st.lotId) { notify(`Chọn lô cho ${p.name} (hoặc chọn Thêm lô mới).`); return; }
+      if (st.lotId === "__new__" && !st.expiry) { notify(`Chọn hạn sử dụng cho lô mới của ${p.name}.`); return; }
     }
-    if (!usable.length) { notify("Nhập số lượng lớn hơn 0."); return; }
-    let totalQty = 0;
-    for (const r of usable) {
-      const lotCode = siApplyStockIn(p, r.qty, r.expiry, r.code || null);
-      totalQty += r.qty;
-      await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: r.qty, cost, lotCode: lotCode || "", expiryDate: r.expiry, date: todayStr(), time: new Date().toISOString(), note });
-    }
+    // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập thường.
+    const lotCode = siApplyStockIn(p, st.qty, st.hasHSD ? (st.expiry || null) : null, st.hasHSD ? (st.lot || "").trim() : "");
+    await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: st.qty, cost: st.cost, lotCode: lotCode || "", expiryDate: st.hasHSD ? (st.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
     await DB.put("products", p);
-    DB.logActivity(`Nhập kho ${totalQty} ${p.unit} ${p.name}`, totalQty * cost, "📥");
+    DB.logActivity(`Nhập kho ${st.qty} ${p.unit} ${p.name}`, st.qty * st.cost, "📥");
     closeModal(); renderProducts();
   };
 }

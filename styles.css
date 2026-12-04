@@ -751,3 +751,11 @@ select.mini-input { width: auto; }
 .pv-rev-name { display: block; font-weight: 700; font-size: 14px; }
 .pv-rev-stars { display: block; color: #d4a017; font-size: 13px; letter-spacing: 1px; }
 .pv-rev-text { font-size: 13.5px; color: #33413a; margin: 0; line-height: 1.5; }
+
+/* Nhập hàng nhanh 1 lô (v108): hàng đầu Số lượng / Đơn giá / Thành tiền. */
+.qi-main { display: grid; grid-template-columns: 110px 150px 1fr; gap: 10px; align-items: end; }
+.qi-main label { font-size: 12px; color: var(--muted); display: block; }
+.qi-main .qi-qty, .qi-main .qi-cost { width: 100%; margin-top: 2px; }
+.qi-main label:last-child { text-align: right; }
+.qi-main .qi-amt { display: block; margin-top: 7px; font-size: 16px; font-weight: 700; color: var(--text); }
+@media (max-width: 720px) { .qi-main { grid-template-columns: 96px 1fr 96px; gap: 6px; } }
