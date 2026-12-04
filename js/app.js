@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v104";
+const APP_VERSION = "v105";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -144,10 +144,13 @@ function enterApp() {
   showView("dashboard");
   checkExpiry();
   refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
-  startOnlineOrderSoundWatch(); // kêu chuông khi có đơn online mới.
-  // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng.
+  startOnlineOrderListener(); // nghe đơn online mới theo thời gian thực.
+  // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng / Đơn online.
   if (window.location.hash === "#orders") {
     showView("orders");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  } else if (window.location.hash === "#onlineOrders") {
+    showView("onlineOrders");
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   initPushNotifications();
@@ -161,7 +164,7 @@ function enterApp() {
 async function initPushNotifications() {
   try {
     const me = Auth.me();
-    if (!me || me.role !== "Quản trị") return;
+    if (!me) return;
     if (!("Notification" in window) || !("serviceWorker" in navigator)) return;
     if (typeof firebase === "undefined" || !firebase.messaging) return;
     if (!window.FCM_VAPID_KEY || window.FCM_VAPID_KEY.indexOf("CHƯA CÓ") === 0) return;
@@ -169,9 +172,15 @@ async function initPushNotifications() {
     if (Notification.permission === "denied") return;
     if (Notification.permission === "default") {
       if (localStorage.getItem("komati_push_declined")) return;
+      // Quản trị: báo đơn nhân viên bán tại quầy. Nhân viên: báo đơn online
+      // khách mới đặt để chốt đơn nhanh (v132-dev — trước đây chỉ Quản trị
+      // được hỏi bật thông báo nên máy nhân viên không nhận được gì).
+      const promptBody = me.role === "Quản trị"
+        ? "Khi nhân viên bán 1 đơn trên máy tính, điện thoại của Sếp sẽ báo lên màn hình khóa."
+        : "Khi khách đặt đơn online, điện thoại này sẽ báo lên màn hình khóa để chốt đơn nhanh.";
       const ok = await confirmBox(
         "Bật thông báo đơn hàng mới?",
-        "Khi nhân viên bán 1 đơn trên máy tính, điện thoại của Sếp sẽ báo lên màn hình khóa.",
+        promptBody,
         "Bật thông báo",
         "btn-primary"
       );
@@ -2004,6 +2013,9 @@ async function renderOnlineOrders() {
   onlineSelected = new Set([...onlineSelected].filter((id) => onlineOrdersCache.some((o) => o.id === id)));
   // Từ v123: chỉ lọc theo ngày (onlineDateFilter); 4 chip lọc theo trạng thái đã bỏ.
   const shown = onlineOrdersCache.filter((o) => onlineInDateRange(o));
+  // Ghi nhớ chữ ký danh sách vừa hiển thị để listener biết khi nào cần tải lại.
+  onlineListSig = shown.map((o) => o.id + ":" + o.status).join("|");
+  onlineRerenderNeeded = false;
   emptyEl.hidden = shown.length > 0;
   if (!shown.length) {
     listEl.innerHTML = "";
@@ -2139,8 +2151,11 @@ function bindOnlineCards(listEl) {
     if (shipInp) o.shipFee = Math.max(0, readMoneyField(shipInp));
     const totalEl = listEl.querySelector(`[data-order-total="${orderId}"]`);
     if (totalEl) totalEl.textContent = fmt(onlineActualTotal(o)) + "đ";
+    // Đánh dấu đơn này đang gõ dở (nháp chưa lưu) để listener khỏi tải lại
+    // danh sách làm mất số đang gõ; lưu nháp tất cả đơn đang gõ dở sau 800ms.
+    onlineDirtyOrders.add(orderId);
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveOnlineDraft(orderId), 800);
+    saveTimer = setTimeout(() => { [...onlineDirtyOrders].forEach((id) => saveOnlineDraft(id)); }, 800);
   };
   listEl.querySelectorAll(".online-actual").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
   listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => { fmtMoneyField(inp); recalc(inp.dataset.order); }));
@@ -2160,13 +2175,19 @@ function bindOnlineCards(listEl) {
 // Lưu nháp số lượng thực tế + phí ship xuống Firestore (để tải lại không mất).
 async function saveOnlineDraft(orderId) {
   const o = onlineOrdersCache.find((x) => x.id === orderId);
-  if (!o || o.status !== "chờ xác nhận") return;
+  if (!o || o.status !== "chờ xác nhận") { onlineDirtyOrders.delete(orderId); return; }
   try {
     await firebase.firestore().collection("onlineOrders").doc(orderId).update({
       items: (o.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })),
       shipFee: Number(o.shipFee) || 0,
       total: onlineActualTotal(o),
     });
+    onlineDirtyOrders.delete(orderId);
+    // Vừa lưu xong mà đang có đơn mới chờ tải lại thì tải lại ngay.
+    if (!onlineDirtyOrders.size && onlineRerenderNeeded && currentView === "onlineOrders") {
+      onlineRerenderNeeded = false;
+      renderOnlineOrders();
+    }
   } catch (e) { console.warn("Lưu nháp đơn online chưa được:", e); }
 }
 // Chuyển đơn online qua POS để in và giao hàng (sau khi khách đã đồng ý
@@ -2322,12 +2343,22 @@ async function deleteSelectedOnlineOrders() {
 // nếu không, khi chuyển qua POS bị thiếu hàng hoặc Sếp bấm Hủy ở hộp xác
 // nhận thì dropdown vẫn đứng ở giá trị vừa chọn dù đơn chưa đổi trạng thái.
 // ---- Tiếng báo khi có đơn online mới ----
-// App tự kiểm tra đơn online mỗi 30 giây (sau khi đăng nhập). Thấy đơn
-// "chờ xác nhận" nào chưa từng thấy thì kêu chuông (kiểu chuông Quản trị đã chọn) để nhân viên
-// ở quầy biết, dù đang ở tab nào. Dùng Web Audio API nên không cần file nhạc.
+// Nghe TRỰC TIẾP thay đổi từ Firestore (onSnapshot) thay cho kiểm tra mỗi
+// 30 giây (v132-dev): khách vừa đặt xong là máy chủ đẩy về trong 1-2 giây.
+// Đơn mới → kêu chuông (kiểu chuông Quản trị đã chọn) + hiện thông báo +
+// số trên tab nhảy + danh sách tự tải lại nếu đang ở tab Đơn online.
+// Lỗi cũ đã sửa: trước đây nếu mở app lúc chưa có đơn chờ nào thì đơn đầu
+// tiên tới sẽ KHÔNG kêu chuông (điều kiện onlineKnownPending.size > 0);
+// giờ snapshot đầu chỉ nhớ đơn cũ, snapshot sau có đơn mới là kêu ngay.
+// Dùng Web Audio API nên không cần file nhạc.
 let onlineKnownPending = new Set();
-let onlinePollTimer = null;
 let onlineAudioCtx = null;
+let onlineListenerUnsub = null;
+let onlineListenerSeeded = false;
+let onlineListenerRetries = 0;
+let onlineListSig = ""; // id:trạng thái của danh sách đang hiển thị
+let onlineDirtyOrders = new Set(); // đơn đang gõ số lượng cân/phí ship, nháp chưa lưu xong
+let onlineRerenderNeeded = false; // có đơn mới nhưng đang gõ dở nên chưa tải lại
 // ---- Kiểu chuông báo đơn online mới (v126-dev: 4 kiểu, Quản trị chọn) ----
 // Ô chọn chuông nằm cạnh nút "Thử chuông" ở đầu tab Đơn online; chỉ Quản trị
 // mới thấy + đổi được. Lựa chọn lưu chung trong settings/store
@@ -2340,7 +2371,7 @@ const ONLINE_BELLS = {
   long: { label: "Dài (2 tiếng ×3)", notes: [784, 1047, 784, 1047, 784, 1047] },
   triple: { label: "3 nốt (Sol–Đô–Mi ×2)", notes: [784, 1047, 1319, 784, 1047, 1319] },
 };
-// Âm lượng chuông báo đơn mới (v104: 0.4, tăng từ 0.25 cho to hơn 1 xí).
+// Âm lượng chuông báo đơn mới (v131-dev: 0.4, tăng từ 0.25 cho to hơn 1 xí).
 const ONLINE_BELL_GAIN = 0.4;
 const ONLINE_BELL_DEFAULT = "long";
 function getOnlineBell() {
@@ -2372,7 +2403,7 @@ function playNewOrderSound() {
 // Đồng bộ ô chọn chuông ở đầu tab Đơn online: chỉ Quản trị mới thấy;
 // nhân viên chỉ thấy nút "Thử chuông" (nghe thử kiểu chuông đang chọn).
 // Nút "Mở trang bán hàng" thì ngược lại: chỉ nhân viên mới thấy (Quản trị
-// đã có nút này trong tab Cài đặt Website) — v104.
+// đã có nút này trong tab Cài đặt Website) — v131-dev.
 function syncOnlineBellSelect() {
   const shopBtn = $("#onlineShopLinkBtn");
   if (shopBtn) shopBtn.style.display = isAdminUser() ? "none" : "";
@@ -2389,27 +2420,46 @@ async function setOnlineBell(key) {
   try { await DB.put("settings", s); } catch (e) { notify("Lưu kiểu chuông chưa được, kiểm tra mạng rồi thử lại."); return; }
   playNewOrderSound(); // nghe thử ngay kiểu vừa chọn
 }
-async function checkNewOnlineOrders() {
-  if (!DB.isFirebase()) return;
-  try {
-    const list = await fetchOnlineOrders();
+// Chữ ký của danh sách đang hiển thị (sau lọc ngày): đổi là cần tải lại.
+function onlineListSignature(list) {
+  return list.filter((o) => onlineInDateRange(o)).map((o) => o.id + ":" + o.status).join("|");
+}
+// Nghe đơn online mới theo thời gian thực (v132-dev): Firestore đẩy thay đổi
+// về trong 1-2 giây thay cho kiểm tra mỗi 30 giây như trước.
+function startOnlineOrderListener() {
+  if (!DB.isFirebase() || onlineListenerUnsub) return;
+  const q = firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50);
+  onlineListenerUnsub = q.onSnapshot((snap) => {
+    onlineListenerRetries = 0;
+    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const pending = list.filter((o) => o.status === "chờ xác nhận");
     const fresh = pending.filter((o) => !onlineKnownPending.has(o.id));
-    if (fresh.length && onlineKnownPending.size > 0) {
-      // Có đơn mới thật (không phải lần tải đầu sau khi mở app).
+    if (!onlineListenerSeeded) {
+      // Snapshot đầu sau khi mở app: chỉ nhớ các đơn đang chờ, không kêu.
+      onlineListenerSeeded = true;
+    } else if (fresh.length) {
       playNewOrderSound();
       notify(`🔔 Có ${fresh.length} đơn online mới: ${fresh.map((o) => o.code).join(", ")} — vào tab Đơn online để xử lý.`);
     }
     onlineKnownPending = new Set(pending.map((o) => o.id));
     refreshOnlineBadge(list);
-  } catch (e) { console.warn("Kiểm tra đơn online mới chưa được:", e); }
-}
-function startOnlineOrderSoundWatch() {
-  if (!DB.isFirebase() || onlinePollTimer) return;
-  // Tải 1 lần để nhớ các đơn đang chờ (không kêu chuông cho đơn cũ),
-  // rồi kiểm tra mỗi 30 giây.
-  checkNewOnlineOrders();
-  onlinePollTimer = setInterval(checkNewOnlineOrders, 30000);
+    // Danh sách hiển thị thay đổi (thêm/bớt đơn, đổi trạng thái) thì tải lại
+    // nếu đang ở tab Đơn online — trừ khi nhân viên đang gõ số lượng cân dở
+    // (nháp chưa lưu xong) để khỏi mất số đang gõ; khi đó đợi lưu nháp xong.
+    const sig = onlineListSignature(list);
+    if (sig !== onlineListSig) {
+      if (currentView === "onlineOrders" && !onlineDirtyOrders.size) renderOnlineOrders();
+      else onlineRerenderNeeded = true;
+    }
+  }, (err) => {
+    console.warn("Nghe đơn online mới chưa được:", err);
+    // Mất kết nối nghe: thử gắn lại sau 30 giây (tối đa 5 lần).
+    onlineListenerUnsub = null;
+    if (onlineListenerRetries < 5) {
+      onlineListenerRetries++;
+      setTimeout(() => startOnlineOrderListener(), 30000);
+    }
+  });
   // Trình duyệt chỉ cho phát tiếng sau khi người dùng đã chạm/click vào app.
   // Mở sẵn AudioContext ở lần chạm đầu để lúc có đơn mới là kêu được ngay.
   const unlock = () => {

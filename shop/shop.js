@@ -1,10 +1,10 @@
-// Farm Plus Shop — trang bán hàng cho khách.
+// Farm Plus Shop — trang bán hàng cho khách (bản thử v1, CHỈ chạy trên dev).
 // Giao diện mới (v91-dev): logo Farm Plus, slogan lớn, tìm kiếm + sắp xếp
 // giá, hàng theo từng nhóm (mỗi nhóm 8 món mới nhất còn hàng), nút Zalo nổi,
 // đánh giá khách hàng, footer "Farm Plus có mặt từ năm 2018".
-// Đọc kho qua Firebase (rules cho đọc công khai products +
+// Đọc kho komati-dev qua Firebase (rules dev cho đọc công khai products +
 // categories; khách chỉ được TẠO đơn trong onlineOrders, không đọc/sửa/xóa).
-// Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app mới trừ kho.
+// Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app dev mới trừ kho.
 (function () {
   "use strict";
   // ---------- Tiện ích (dùng lại logic của app) ----------
@@ -438,6 +438,15 @@
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
         source: "shop",
       });
+      // Báo ngay cho nhân viên (v132-dev): gọi function để gửi thông báo đẩy
+      // tới máy admin + nhân viên trong 2-5 giây (thay cho chờ Scheduler
+      // quét mỗi phút). Chỉ chạy trên bản chính (project komati-31dc0);
+      // lỗi thì bỏ qua — Scheduler vẫn quét lại nên đơn không mất thông báo.
+      try {
+        if (typeof KOMATI_FIREBASE_CONFIG !== "undefined" && KOMATI_FIREBASE_CONFIG.projectId === "komati-31dc0") {
+          fetch("https://asia-southeast1-komati-31dc0.cloudfunctions.net/checkNewOrders", { method: "GET" }).catch(() => {});
+        }
+      } catch (e) { /* bỏ qua */ }
       cart = [];
       saveCart();
       renderCartBtn();
