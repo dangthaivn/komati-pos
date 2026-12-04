@@ -411,8 +411,10 @@ select.mini-input { width: auto; }
 
 /* ---------- Bottom nav (mobile) ---------- */
 .bottomnav { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); z-index: 30; padding-bottom: env(safe-area-inset-bottom); }
-.bn-tab { flex: 1; background: none; border: none; padding: 8px 0 6px; font-size: 18px; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .15s ease, color .15s ease; }
+.bn-tab { flex: 1; background: none; border: none; padding: 8px 0 6px; font-size: 18px; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .15s ease, color .15s ease; position: relative; }
 .bn-tab span { font-size: 11px; font-weight: 600; white-space: nowrap; }
+/* Số đơn online chờ xác nhận trên tab Đơn online ở thanh dưới (v103). */
+.bn-badge { position: absolute; top: 2px; left: calc(50% + 4px); padding: 1px 6px; font-size: 11px; }
 /* Nút đang mở to lên một chút để biết đang ở tab nào. */
 .bn-tab.active { color: var(--blue); transform: scale(1.15); }
 
@@ -634,8 +636,16 @@ select.mini-input { width: auto; }
 
 /* ===== Tab "Đơn online": thống kê + thẻ đơn (cân lại, Zalo) ===== */
 .online-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
-.online-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; justify-content: space-between; align-items: center; }
-.online-filters-left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.online-filters { display: flex; gap: 8px; flex-wrap: nowrap; margin-bottom: 14px; justify-content: space-between; align-items: center; }
+.online-filters-left { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; flex: none; }
+.online-filters .online-date-select { flex: 1; min-width: 0; }
+.online-filters .chip, .online-filters .btn { flex: none; }
+/* Dòng 1 tab Đơn online (v103): icon làm mới + ô chọn chuông + nút thử
+   chuông nằm 1 dòng, cao bằng nhau; ô chọn chuông co giãn theo chiều rộng còn lại. */
+#view-onlineOrders .period-picker { flex-wrap: nowrap; align-items: stretch; }
+#view-onlineOrders .period-picker .online-date-select { flex: 1; min-width: 0; }
+#view-onlineOrders .period-picker .btn { display: inline-flex; align-items: center; justify-content: center; }
+.online-icon-btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
 .online-date-select { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
 .online-filters .btn:disabled { opacity: .45; cursor: default; }
 .online-card-head .online-select { width: 17px; height: 17px; accent-color: #2e7d32; cursor: pointer; vertical-align: -3px; }
@@ -696,6 +706,10 @@ select.mini-input { width: auto; }
   .online-table col.col-total { width: 20%; }
   /* Điện thoại: ô phí ship hẹp lại cho vừa cột thực tế 24% (~79px ở 360px). */
   .online-card input.online-ship { width: 84px; padding: 6px 4px; }
+  /* Điện thoại: dòng 2 (Tất cả đơn - Xóa đơn - chọn ngày) hẹp đệm lại để
+     ô chọn ngày còn đủ chỗ hiển thị (v103). */
+  .online-filters .chip { padding: 8px 10px; }
+  .online-filters .btn { padding: 9px 10px; }
 }
 .stat-value { display: block; font-size: 26px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .stat-sub.amber { color: #b7791f; font-weight: 700; }
