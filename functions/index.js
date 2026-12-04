@@ -15,6 +15,8 @@ initializeApp();
 
 // Bấm vào thông báo thì mở app thẳng vào tab Đơn hàng.
 const APP_URL = "https://dangthaivn.github.io/komati-pos/index.html#orders";
+// Bấm vào thông báo đơn online thì mở app thẳng vào tab Đơn online (v132-dev).
+const APP_URL_ONLINE = "https://dangthaivn.github.io/komati-pos/index.html#onlineOrders";
 
 // Tổng tiền hóa đơn — cùng công thức với orderStats() trong js/app.js.
 function orderTotal(order) {
@@ -74,6 +76,12 @@ exports.notifyNewOrder = onDocumentCreated("orders/{orderId}", async (event) => 
 // HTTP function, chạy bằng Cloud Scheduler mỗi phút: quét các đơn hoàn thành
 // trong 10 phút gần nhất, gửi thông báo cho những đơn chưa báo, rồi ghi dấu
 // vào collection "notifiedOrders" (theo id đơn) để không gửi trùng.
+// Từ v132-dev: quét thêm đơn ONLINE ("chờ xác nhận", 10 phút gần nhất) và
+// gửi cho tất cả máy đã đăng ký (Quản trị + nhân viên). Trang shop gọi
+// function này ngay sau khi khách đặt đơn xong để đẩy tới trong 2-5 giây
+// (thay cho chờ Scheduler mỗi phút) — function phải mở public (allUsers
+// được quyền invoker) thì trang shop mới gọi được; gọi nhiều lần cũng
+// không gửi trùng nhờ notifiedOrders.
 // Deploy: gcloud functions deploy checkNewOrders --gen2 --region=asia-southeast1
 //   --runtime=nodejs22 --source=. --entry-point=checkNewOrders --trigger-http
 // Scheduler: gcloud scheduler jobs create http komati-check-orders
@@ -93,8 +101,11 @@ exports.checkNewOrders = onRequest({ region: "asia-southeast1" }, async (req, re
       .orderBy("time", "asc")
       .limit(50)
       .get();
-    const tokensSnap = await db.collection("pushTokens").where("role", "==", "Quản trị").get();
-    const tokens = tokensSnap.docs.map((d) => d.data().token).filter(Boolean);
+    const tokensSnap = await db.collection("pushTokens").get();
+    const allTokens = tokensSnap.docs.map((d) => d.data().token).filter(Boolean);
+    // Đơn bán tại quầy chỉ báo cho Quản trị (như trước); đơn online báo cho
+    // tất cả máy đã đăng ký (Quản trị + nhân viên) để quầy chốt đơn nhanh.
+    const tokens = tokensSnap.docs.filter((d) => d.data().role === "Quản trị").map((d) => d.data().token).filter(Boolean);
     let checked = 0;
     let sent = 0;
     let skipped = 0;
@@ -134,7 +145,59 @@ exports.checkNewOrders = onRequest({ region: "asia-southeast1" }, async (req, re
       });
       sent++;
     }
-    res.json({ ok: true, checked, sent, skipped });
+    // ---- Đơn online mới (v132-dev): khách đặt trên shop ----
+    // Quét đơn online tạo trong 10 phút gần nhất, trạng thái "chờ xác nhận",
+    // chưa gửi thông báo; gửi đẩy cho TẤT CẢ máy đã đăng ký (Quản trị +
+    // nhân viên) để quầy chốt đơn nhanh. Đánh dấu notifiedOrders theo id
+    // đơn để không gửi trùng (kể cả khi trang shop gọi function ngay sau
+    // khi đặt đơn và Scheduler gọi lại mỗi phút).
+    let onlineChecked = 0;
+    let onlineSent = 0;
+    let onlineSkipped = 0;
+    const onlineSnap = await db
+      .collection("onlineOrders")
+      .where("createdAt", ">", new Date(Date.now() - 10 * 60 * 1000))
+      .orderBy("createdAt", "asc")
+      .limit(50)
+      .get();
+    for (const doc of onlineSnap.docs) {
+      const order = doc.data();
+      onlineChecked++;
+      if (!order || order.status !== "chờ xác nhận") { onlineSkipped++; continue; }
+      const marker = await db.collection("notifiedOrders").doc(doc.id).get();
+      if (marker.exists) { onlineSkipped++; continue; }
+      if (!allTokens.length) { onlineSkipped++; continue; }
+      const total = Number(order.total) || 0;
+      const count = (order.items || []).length;
+      const pay = order.payment === "cod" ? "COD" : "Chuyển khoản";
+      const result = await getMessaging().sendEachForMulticast({
+        tokens: allTokens,
+        notification: {
+          title: `Đơn online mới ${order.code || ""}`,
+          body: `${order.customerName || "Khách lẻ"} — ${fmtVnd(total)}đ · ${count} món · ${pay}`,
+        },
+        data: { orderId: doc.id, code: String(order.code || ""), type: "online" },
+        webpush: { fcm_options: { link: APP_URL_ONLINE } },
+      });
+      const dead = [];
+      result.responses.forEach((r, i) => {
+        if (
+          !r.success &&
+          ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(r.error && r.error.code)
+        ) {
+          dead.push(allTokens[i]);
+        }
+      });
+      await Promise.all(dead.map((t) => db.collection("pushTokens").doc(t).delete()));
+      await db.collection("notifiedOrders").doc(doc.id).set({
+        orderId: doc.id,
+        code: order.code || "",
+        type: "online",
+        notifiedAt: new Date().toISOString(),
+      });
+      onlineSent++;
+    }
+    res.json({ ok: true, checked, sent, skipped, onlineChecked, onlineSent, onlineSkipped });
   } catch (err) {
     res.status(500).json({ ok: false, error: String((err && err.message) || err) });
   }
