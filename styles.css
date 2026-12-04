@@ -517,11 +517,21 @@ select.mini-input { width: auto; }
 .si-result { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; margin-top: 4px; font-size: 14px; }
 .si-result:hover { background: #eff6ff; border-color: var(--blue); }
 .si-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
-.si-main { display: grid; grid-template-columns: minmax(0, 1fr) 90px 100px 130px 100px 28px; gap: 10px; align-items: center; }
-.si-main .si-name { min-width: 0; }
+/* Dòng mặt hàng trong phiếu nhập (v109): tên - đơn vị 1 dòng, hàng dưới là
+   Số lượng / Đơn giá / Thành tiền. Đơn vị nằm ngay sau tên (ô nhập viền
+   đứt, gõ để đổi) nên không cần cột Đơn vị riêng nữa. */
+.si-main { display: grid; grid-template-columns: minmax(0, 1fr) 100px 130px 110px 28px; gap: 10px; align-items: center; grid-template-areas: "name qty cost amt del"; }
+.si-main .si-name { min-width: 0; grid-area: name; }
+.si-main .si-f-qty { grid-area: qty; }
+.si-main .si-f-cost { grid-area: cost; }
+.si-main .si-f-amt { grid-area: amt; text-align: right; }
+.si-main .si-del { grid-area: del; justify-self: end; }
 .si-main label { font-size: 12px; color: var(--muted); display: block; }
-.si-main .si-unit, .si-main .si-qty, .si-main .si-cost { width: 100%; margin-top: 2px; }
+.si-main .si-qty, .si-main .si-cost { width: 100%; margin-top: 2px; }
+.si-main .si-name .si-unit { width: 70px; border: none; border-bottom: 1px dashed var(--line); background: transparent; padding: 0; margin: 0; font-size: 15px; font-weight: 600; color: var(--text); border-radius: 0; }
+.si-main .si-name .si-unit:focus { border: 1px solid var(--blue); background: #fff; padding: 2px 4px; }
 .si-main .si-amt { text-align: right; white-space: nowrap; }
+.si-main .si-f-amt .si-amt { display: block; margin-top: 5px; font-size: 16px; font-weight: 700; color: var(--text); }
 /* Dòng nhập lô + HSD dưới mỗi mặt hàng (v56): mờ sẵn, tích "Hàng có HSD"
    mới sáng lên để điền. */
 .si-lotrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; }
@@ -536,10 +546,19 @@ select.mini-input { width: auto; }
 .modal-card .si-lotrow .si-lot-new { width: 140px; }
 .modal-card .si-lotrow .si-expiry { width: 140px; }
 @media (max-width: 720px) {
-  .si-main { grid-template-columns: minmax(0, 1fr) 70px 84px; gap: 6px; }
+  /* Điện thoại (v109): hàng 1 = tên - đơn vị + nút xóa; hàng 2 = Số lượng /
+     Đơn giá / Thành tiền. Ô Tên lô / Hạn sử dụng xuống dòng riêng, ô nhập
+     dài ra để hiện đủ ngày tháng năm mà vẫn nằm trong cửa sổ. */
+  .si-main { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "name name del" "qty cost amt"; gap: 6px; }
   .si-result { flex-direction: column; gap: 2px; }
   .modal-card .si-lotrow .si-lot-label { flex: 1 1 100%; max-width: none; }
+  .modal-card .si-lotrow label:not(.si-hsd-check):not(.si-lot-label) { flex: 1 1 100%; }
+  .modal-card .si-lotrow .si-lot-new, .modal-card .si-lotrow .si-expiry { flex: 1; width: auto; min-width: 0; }
 }
+/* Dòng tổng tiền phiếu nhập (v109): nằm trên hàng Ghi chú, chữ to rõ,
+   số tiền in đậm. */
+.si-totals { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; font-size: 17px; font-weight: 600; color: var(--text); }
+.si-totals b { font-weight: 800; }
 
 /* ===== Tab "Cài đặt Website": hàng nhóm hàng + công tắc hiển thị/ẩn ===== */
 .shop-cat-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
@@ -753,9 +772,12 @@ select.mini-input { width: auto; }
 .pv-rev-text { font-size: 13.5px; color: #33413a; margin: 0; line-height: 1.5; }
 
 /* Nhập hàng nhanh 1 lô (v108): hàng đầu Số lượng / Đơn giá / Thành tiền. */
-.qi-main { display: grid; grid-template-columns: 110px 150px 1fr; gap: 10px; align-items: end; }
+.qi-main { display: grid; grid-template-columns: 110px 150px 1fr; gap: 10px; align-items: start; }
 .qi-main label { font-size: 12px; color: var(--muted); display: block; }
 .qi-main .qi-qty, .qi-main .qi-cost { width: 100%; margin-top: 2px; }
 .qi-main label:last-child { text-align: right; }
-.qi-main .qi-amt { display: block; margin-top: 7px; font-size: 16px; font-weight: 700; color: var(--text); }
+/* Ô thành tiền cao bằng ô nhập (40px), số căn giữa theo chiều dọc để nhãn
+   "Thành tiền" ngang hàng Số lượng / Đơn giá và số tiền ngang hàng 2 số
+   còn lại (v109). */
+.qi-main .qi-amt { display: flex; align-items: center; justify-content: flex-end; height: 40px; margin-top: 5px; font-size: 16px; font-weight: 700; color: var(--text); }
 @media (max-width: 720px) { .qi-main { grid-template-columns: 96px 1fr 96px; gap: 6px; } }

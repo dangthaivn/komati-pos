@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v108";
+const APP_VERSION = "v109";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1284,6 +1284,7 @@ function openStockInVoucher() {
       <div id="siEmpty" class="muted" style="text-align:center;padding:18px;border:1px dashed var(--line);border-radius:10px">Chưa có mặt hàng nào — tìm ở trên rồi bấm vào mặt hàng để thêm vào phiếu.</div>
       <div id="siList"></div>
     </div>
+    <div id="siTotals" class="si-totals">0 mặt hàng · Tổng tiền: <b>0đ</b></div>
     <label style="margin-top:12px">Ghi chú<input id="siNote" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
     <div id="siCancelConfirm" style="display:none;margin-top:10px;padding:10px 12px;border:1px solid var(--red);border-radius:10px;background:#fef2f2;align-items:center;gap:8px;flex-wrap:wrap">
       <span id="siCancelConfirmText" style="flex:1;color:#991b1b">Phiếu đang có mặt hàng chưa lưu. Bỏ phiếu này?</span>
@@ -1291,7 +1292,6 @@ function openStockInVoucher() {
       <button type="button" class="btn btn-danger btn-sm" id="siCancelDrop">Bỏ phiếu</button>
     </div>
     <div class="modal-actions" style="align-items:center">
-      <span id="siTotals" class="muted" style="margin-right:auto">0 mặt hàng · Tổng tiền: 0đ</span>
       <button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="button" class="btn btn-primary" id="siSave">Lưu phiếu nhập</button>
     </div>`, "xl");
@@ -1303,7 +1303,7 @@ function openStockInVoucher() {
   const cancelConfirmEl = $("#siCancelConfirm", card);
   function findProduct(id) { return DB.get().products.find((p) => p.id === id); }
   function renderTotals() {
-    totalsEl.textContent = `${lines.length} mặt hàng · Tổng tiền: ${fmt(siVoucherTotals(lines))}đ`;
+    totalsEl.innerHTML = `${lines.length} mặt hàng · Tổng tiền: <b>${fmt(siVoucherTotals(lines))}đ</b>`;
     listEl.querySelectorAll(".si-row").forEach((row) => {
       const l = lines.find((x) => x.productId === row.dataset.id);
       if (!l) return;
@@ -1322,11 +1322,10 @@ function openStockInVoucher() {
       const hsdLots = (p.lots || []).filter((x) => x.expiryDate);
       return `<div class="si-row" data-id="${p.id}">
         <div class="si-main">
-          <span class="si-name"><b>${esc(p.name)}</b><br><span class="muted">${esc(p.code)} · ${esc(p.unit)} · Tồn hiện tại: ${DB.roundQty(p.stock || 0)}</span></span>
-          <label>Đơn vị<input type="text" class="si-unit" list="siUnitList" value="${esc(l.unit || p.unit)}"></label>
-          <label>Số lượng<input type="number" class="si-qty" min="0" step="${compQtyStep(l.unit || p.unit).step}" value="${l.qty}"></label>
-          <label>Giá nhập<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
-          <span class="si-amt num">${fmt(l.qty * l.cost)}đ</span>
+          <span class="si-name"><b>${esc(p.name)}</b> - <input type="text" class="si-unit" list="siUnitList" value="${esc(l.unit || p.unit)}"><br><span class="muted">${esc(p.code)} · Tồn hiện tại: ${DB.roundQty(p.stock || 0)}</span></span>
+          <label class="si-f-qty">Số lượng<input type="number" class="si-qty" min="0" step="${compQtyStep(l.unit || p.unit).step}" value="${l.qty}"></label>
+          <label class="si-f-cost">Đơn giá<input type="text" inputmode="numeric" class="si-cost" value="${fmt(l.cost)}"></label>
+          <label class="si-f-amt">Thành tiền<span class="si-amt num">${fmt(l.qty * l.cost)}đ</span></label>
           <button type="button" class="link-btn si-del" style="color:var(--red)" title="Bỏ khỏi phiếu">✕</button>
         </div>
         <div class="si-lotrow ${l.hasHSD ? "" : "off"}">
