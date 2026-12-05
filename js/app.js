@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v112";
+const APP_VERSION = "v113";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1804,7 +1804,7 @@ function renderOrders() {
       <td>${payLabelOrder(o)}</td>
       <td>${badge}</td>
       <td style="white-space:nowrap"><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
-      ${o.status === "completed" && !staff ? `<button class="link-btn" data-act="return" data-id="${o.id}" type="button" style="color:var(--amber)">Hủy/Trả hàng</button>` : ""}</td></tr>`;
+      ${o.status === "completed" && !staff ? `<button class="link-btn" data-act="edit" data-id="${o.id}" type="button">Sửa</button>` : ""}</td></tr>`;
   }).join("");
   updateBulkBar("orders", orderSel, "hóa đơn");
 }
@@ -1874,12 +1874,8 @@ $("#orderTable").addEventListener("click", async (e) => {
   if (!btn) return;
   const o = DB.get().orders.find((x) => x.id === btn.dataset.id);
   if (!o) return;
-  if (btn.dataset.act === "view") openOrderDetail(o);
-  if (btn.dataset.act === "return") {
-    if (await confirmBox("Hủy / Trả hàng", `Hủy hóa đơn ${o.code} và trả lại hàng vào kho? Số tiền đã thu sẽ được hoàn lại.`)) {
-      await returnOrder(o); renderOrders();
-    }
-  }
+  if (btn.dataset.act === "view") openOrderView(o);
+  if (btn.dataset.act === "edit") openOrderEdit(o);
 });
 $("#checkAllOrders").addEventListener("change", (e) => {
   const kind = $("#orderPeriodSelect").value;
@@ -2941,10 +2937,12 @@ $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
 // Thử chuông báo đơn mới (hướng dẫn nhân viên): bấm là phát ngay vì đây
 // là thao tác của người dùng nên AudioContext được phép phát tiếng.
 $("#onlineTestBellBtn").addEventListener("click", () => { playNewOrderSound(); notify("Đã phát thử chuông báo đơn mới."); });
-function openOrderDetail(o) {
-  const db = DB.get();
+// Cửa sổ hóa đơn: mode "view" chỉ xem + Lưu + In lại (gửi khách / in lại);
+// mode "edit" (chỉ quản trị viên) thêm đổi phương thức + hủy/trả hàng.
+function openOrderDetail(o, mode = "view") {
   const s = orderStats(o);
   const staff = isStaffUser();
+  const edit = mode === "edit";
   const card = openModal(`<h3>Hóa đơn ${esc(o.code)}</h3>
     <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${payLabelOrder(o)} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <table class="tbl" style="min-width:0"><thead><tr><th>Sản phẩm</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
@@ -2954,7 +2952,7 @@ function openOrderDetail(o) {
       <div class="row"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}đ</span></div>
       <div class="row total"><span>Tổng tiền</span><span>${fmt(s.revenue)}đ</span></div>
     </div>
-    ${o.status === "completed" && isAdminUser() ? `<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px">
+    ${edit && o.status === "completed" && isAdminUser() ? `<div style="margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px">
       <label style="font-weight:700">Đổi phương thức thanh toán <span class="muted" style="font-weight:400">(chỉ quản trị viên — sửa khi nhân viên chọn nhầm)</span></label>
       <div style="display:flex;gap:8px;margin-top:6px">
         <select id="odPaySel" style="flex:1;min-width:0">
@@ -2972,12 +2970,17 @@ function openOrderDetail(o) {
       <p class="muted" style="margin:6px 0 0">Sổ quỹ và công nợ khách hàng sẽ cập nhật theo phương thức mới.</p>
     </div>` : ""}
     <div class="modal-actions">
-      <button class="btn btn-outline" id="odClose" type="button">Đóng</button>
-      <button class="btn btn-outline" id="odPrint" type="button">🖨️ In lại</button>
-      ${o.status === "completed" && !staff ? `<button class="btn btn-danger" id="odReturn" type="button">Hủy / Trả hàng</button>` : ""}
+      ${edit ? `<button class="btn btn-outline" id="odClose" type="button">Đóng</button>` : ""}
+      ${edit ? "" : `<button class="btn btn-primary" id="odSave" type="button">💾 Lưu</button>`}
+      ${edit ? "" : `<button class="btn btn-outline" id="odPrint" type="button">🖨️ In lại</button>`}
+      ${edit && o.status === "completed" && !staff ? `<button class="btn btn-danger" id="odReturn" type="button">Hủy / Trả hàng</button>` : ""}
     </div>`, true);
-  $("#odClose", card).onclick = () => closeModal();
-  $("#odPrint", card).onclick = () => { printOrder(o); };
+  const saveBtn = $("#odSave", card);
+  if (saveBtn) saveBtn.onclick = () => downloadReceipt(o);
+  const printBtn = $("#odPrint", card);
+  if (printBtn) printBtn.onclick = () => { printOrder(o); };
+  const closeBtn = $("#odClose", card);
+  if (closeBtn) closeBtn.onclick = () => closeModal();
   const retBtn = $("#odReturn", card);
   if (retBtn) retBtn.onclick = async () => {
     if (await confirmBox("Hủy / Trả hàng", `Hủy hóa đơn ${o.code} và trả lại hàng vào kho?`)) {
@@ -3010,6 +3013,16 @@ function openOrderDetail(o) {
       notify(`Đã đổi thanh toán hóa đơn ${o.code} sang ${newLabel}. Sổ quỹ và công nợ đã cập nhật.`);
     }
   };
+}
+function openOrderView(o) { openOrderDetail(o, "view"); }
+function openOrderEdit(o) { openOrderDetail(o, "edit"); }
+// Tải hóa đơn về máy (file .html mở được trên máy tính/điện thoại, gửi
+// được cho khách qua Zalo): dùng đúng mẫu in 80mm, kèm CSS trong file.
+function downloadReceipt(o) {
+  const css = "body{margin:0;padding:16px;background:#f1f5f9;font-family:Arial,sans-serif;color:#000}.receipt{width:80mm;margin:0 auto;padding:4mm 2mm 2mm;font-size:12px;color:#000;background:#fff}.receipt h4{text-align:center;margin:2px 0;font-size:14px}.receipt .c{text-align:center}.receipt .r{display:flex;justify-content:space-between}.receipt hr{border:none;border-top:1px dashed #000;margin:6px 0}.receipt table{width:100%;font-size:12px;border-collapse:collapse}.receipt td,.receipt th{padding:2px 0;text-align:left}.receipt td:last-child,.receipt th:last-child{text-align:right}";
+  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Hóa đơn ${esc(o.code)}</title><style>${css}</style></head><body>${buildReceiptHTML(o)}</body></html>`;
+  downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `Hoa-don-${o.code}.html`);
+  notify(`Đã lưu hóa đơn ${o.code} (file Hoa-don-${o.code}.html).`);
 }
 /* Hoàn tác ảnh hưởng của 1 đơn đã hoàn thành: trả kho + hoàn tiền/nợ. */
 async function reverseOrderEffects(o) {
