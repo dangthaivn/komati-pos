@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v114";
+const APP_VERSION = "v115";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2973,14 +2973,14 @@ function openOrderDetail(o, mode = "view") {
     </div>` : ""}
     <div class="modal-actions">
       ${edit ? `<button class="btn btn-outline" id="odClose" type="button">Đóng</button>` : ""}
-      ${edit ? "" : `<button class="btn btn-primary" id="odSave" type="button">💾 Lưu</button>`}
+      ${edit ? "" : `<button class="btn btn-primary" id="odSave" type="button">💾 Lưu ảnh</button>`}
       ${edit ? "" : `<button class="btn btn-outline" id="odPrint" type="button">🖨️ In lại</button>`}
       ${edit && o.status === "completed" && !staff ? `<button class="btn btn-danger" id="odReturn" type="button">Hủy / Trả hàng</button>` : ""}
     </div>`, true);
   const xBtn = card.querySelector(".od-x");
   if (xBtn) xBtn.onclick = () => closeModal();
   const saveBtn = $("#odSave", card);
-  if (saveBtn) saveBtn.onclick = () => downloadReceipt(o);
+  if (saveBtn) saveBtn.onclick = () => downloadReceiptImage(o);
   const printBtn = $("#odPrint", card);
   if (printBtn) printBtn.onclick = () => { printOrder(o); };
   const closeBtn = $("#odClose", card);
@@ -3020,13 +3020,24 @@ function openOrderDetail(o, mode = "view") {
 }
 function openOrderView(o) { openOrderDetail(o, "view"); }
 function openOrderEdit(o) { openOrderDetail(o, "edit"); }
-// Tải hóa đơn về máy (file .html mở được trên máy tính/điện thoại, gửi
-// được cho khách qua Zalo): dùng đúng mẫu in 80mm, kèm CSS trong file.
-function downloadReceipt(o) {
-  const css = "body{margin:0;padding:16px;background:#f1f5f9;font-family:Arial,sans-serif;color:#000}.receipt{width:80mm;margin:0 auto;padding:4mm 2mm 2mm;font-size:12px;color:#000;background:#fff}.receipt h4{text-align:center;margin:2px 0;font-size:14px}.receipt .c{text-align:center}.receipt .r{display:flex;justify-content:space-between}.receipt hr{border:none;border-top:1px dashed #000;margin:6px 0}.receipt table{width:100%;font-size:12px;border-collapse:collapse}.receipt td,.receipt th{padding:2px 0;text-align:left}.receipt td:last-child,.receipt th:last-child{text-align:right}";
-  const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Hóa đơn ${esc(o.code)}</title><style>${css}</style></head><body>${buildReceiptHTML(o)}</body></html>`;
-  downloadBlob(new Blob([html], { type: "text/html;charset=utf-8" }), `Hoa-don-${o.code}.html`);
-  notify(`Đã lưu hóa đơn ${o.code} (file Hoa-don-${o.code}.html).`);
+// Lưu hóa đơn thành ảnh PNG về máy (gửi khách qua Zalo, nhất là khách mua
+// online): chụp đúng mẫu in 80mm (buildReceiptHTML) nên giỏ quà trái cây
+// chỉ hiện tên, không hiện các thành phần bên trong — giống hệt hóa đơn in.
+async function downloadReceiptImage(o) {
+  if (typeof html2canvas === "undefined") { notify("Chưa tải được thư viện chụp ảnh, thử lại sau."); return; }
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "position:fixed;left:-9999px;top:0;background:#fff;";
+  wrap.innerHTML = buildReceiptHTML(o);
+  document.body.appendChild(wrap);
+  try {
+    const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff" });
+    const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
+    if (blob) {
+      downloadBlob(blob, `Hoa-don-${o.code}.png`);
+      notify(`Đã lưu ảnh hóa đơn ${o.code} (file Hoa-don-${o.code}.png).`);
+    } else notify("Không lưu được ảnh hóa đơn, thử lại.");
+  } catch (e) { notify("Không lưu được ảnh hóa đơn, thử lại."); }
+  wrap.remove();
 }
 /* Hoàn tác ảnh hưởng của 1 đơn đã hoàn thành: trả kho + hoàn tiền/nợ. */
 async function reverseOrderEffects(o) {
