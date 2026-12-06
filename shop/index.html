@@ -85,8 +85,10 @@ img { display: block; max-width: 100%; }
 @media (min-width: 1200px) { .shop-grid { grid-template-columns: repeat(5, 1fr); } }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: transform .18s ease, box-shadow .18s ease; }
 .card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(23,61,27,.12); }
-.card .thumb { aspect-ratio: 1; background: #f4f7f1; display: flex; align-items: center; justify-content: center; font-size: 44px; overflow: hidden; }
-.card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* Ảnh món hàng (v117): khung vuông + contain để hiện đủ sản phẩm, không
+   cắt trên dưới; nền trắng cho phần trống quanh ảnh nhìn sạch. */
+.card .thumb { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 44px; overflow: hidden; }
+.card .thumb img { width: 100%; height: 100%; object-fit: contain; }
 .card .body { padding: 13px 14px 15px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .card .name { font-weight: 700; font-size: 14.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 39px; }
 .card .price { color: var(--green-deep); font-weight: 800; font-size: 16.5px; }
@@ -137,7 +139,7 @@ body.modal-open { overflow: hidden; }
 .sheet h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; color: var(--green-deep); }
 .sheet .muted { color: var(--muted); font-size: 13.5px; }
 .sheet .close-x { float: right; border: none; background: #f1f5f1; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; }
-.detail-img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 14px; background: #f4f8f2; }
+.detail-img { width: 100%; aspect-ratio: 4/3; object-fit: contain; border-radius: 14px; background: #fff; }
 .detail-img-ph { width: 100%; aspect-ratio: 4/3; border-radius: 14px; background: #f4f8f2; display: flex; align-items: center; justify-content: center; font-size: 64px; }
 .detail-price { color: var(--green-dark); font-weight: 800; font-size: 21px; margin: 10px 0 2px; }
 .qty-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
