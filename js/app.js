@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v115";
+const APP_VERSION = "v116";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -446,10 +446,13 @@ function renderDashboard() {
   // Hoạt động gần đây: xếp mới nhất trước rồi mới lấy 12 mục đầu (dự phòng
   // cho trường hợp thứ tự trong bộ nhớ bị xáo — xem ghi chú ở db.js).
   const sortedActivity = [...db.activity].sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+  // Nhân viên xem Hoạt động gần đây: hoạt động nhập kho (📥) ẩn số tiền
+  // thành ****** — chỉ còn dòng chữ "Nhập kho bao nhiêu ..." (giá vốn
+  // nhập hàng không cho nhân viên thấy, giống lợi nhuận gộp đã ẩn ở trên).
   $("#activityFeed").innerHTML = sortedActivity.slice(0, 12).map((a) =>
     `<div class="activity-item"><span class="ico">${a.icon}</span><div><div>${esc(a.text)}</div>
     <div class="time">${new Date(a.time).toLocaleString("vi-VN")}</div></div>
-    ${a.amount != null ? `<span class="amt">${fmt(a.amount)}đ</span>` : ""}</div>`).join("")
+    ${a.amount != null ? `<span class="amt">${staff && a.icon === "📥" ? "******" : fmt(a.amount) + "đ"}</span>` : ""}</div>`).join("")
     || `<p class="muted">Chưa có hoạt động nào.</p>`;
   // Số trên chuông theo cảnh báo HSD hiện tại (tồn kho đổi thì số đổi theo).
   updateNotifBadge();
@@ -581,9 +584,12 @@ function filteredProducts() {
   const cat = $("#productCategoryFilter").value;
   const catName = {};
   db.categories.forEach((c) => { catName[c.id] = c.name; });
+  // Mặc định: mặt hàng mới tạo gần nhất lên đầu — mã SP tăng dần theo thứ
+  // tự tạo nên xếp mã giảm dần là mới nhất trước.
   return db.products.filter((p) =>
     (!cat || p.categoryId === cat) &&
-    matchKeywords([p.name, p.code, catName[p.categoryId]], q));
+    matchKeywords([p.name, p.code, catName[p.categoryId]], q))
+    .sort((a, b) => String(b.code || "").localeCompare(String(a.code || "")));
 }
 function renderProducts() {
   const db = DB.get();
@@ -592,7 +598,9 @@ function renderProducts() {
   sel.innerHTML = `<option value="">Tất cả nhóm hàng</option>` + db.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   sel.value = cur;
   const list = filteredProducts();
-  $("#productCount").textContent = `${list.length} mặt hàng · Tổng tồn: ${fmt(list.reduce((s, p) => s + p.stock * p.costPrice, 0))}đ (theo giá vốn)`;
+  const totalQty = list.reduce((s, p) => s + (p.stock || 0), 0);
+  const totalCost = list.reduce((s, p) => s + (p.stock || 0) * (p.costPrice || 0), 0);
+  $("#productCount").innerHTML = `<b>${fmt(list.length)}</b> mặt hàng · Tồn kho: <b>${fmtQty(totalQty)}</b> · Giá trị vốn: <b>${fmt(totalCost)}đ</b>`;
   const exp = expiringProducts();
   // Chỉ vẽ 1 trang (50 dòng) như tab Khách hàng.
   prodTotalPages = Math.max(1, Math.ceil(list.length / PROD_PAGE_SIZE));
@@ -3148,14 +3156,16 @@ let custPage = 1;
 const CUST_PAGE_SIZE = 50;
 let custPageIds = [];
 let custTotalPages = 1;
-// Sắp xếp tab Khách hàng (v48): "all" giữ đúng thứ tự mã như lúc nhập,
-// "debtDesc" nợ nhiều lên đầu, "debtAsc" nợ ít lên đầu.
-let custSort = "all";
+// Sắp xếp tab Khách hàng (v48, mặc định mua nhiều từ v116): "boughtDesc"
+// mua nhiều lên đầu, "all" giữ đúng thứ tự mã như lúc nhập, "debtDesc"
+// nợ nhiều lên đầu, "debtAsc" nợ ít lên đầu.
+let custSort = "boughtDesc";
 function renderCustomers() {
   const db = DB.get();
   const q = $("#customerSearch").value;
   const list = db.customers.filter((c) => matchKeywords([c.name, c.phone, c.code, c.address], q));
-  if (custSort === "debtDesc") list.sort((a, b) => (b.debt || 0) - (a.debt || 0));
+  if (custSort === "boughtDesc") list.sort((a, b) => (b.totalBought || 0) - (a.totalBought || 0));
+  else if (custSort === "debtDesc") list.sort((a, b) => (b.debt || 0) - (a.debt || 0));
   else if (custSort === "debtAsc") list.sort((a, b) => (a.debt || 0) - (b.debt || 0));
   const totalDebt = db.customers.reduce((s, c) => s + (c.debt || 0), 0);
   $("#totalDebt").textContent = fmt(totalDebt) + "đ";

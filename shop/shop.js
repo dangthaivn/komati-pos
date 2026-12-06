@@ -142,7 +142,10 @@
     try {
       const [catSnap, prodSnap] = await Promise.all([
         db.collection("categories").get(),
-        db.collection("products").get(),
+        // Chỉ lấy món còn hàng (stock > 0): trước đây tải hết 1.000+ món rồi
+        // mới lọc ở máy khách nên lần mở web đầu tiên chậm; món hết hàng
+        // vốn đã bị lọc bỏ ở dưới nên truy vấn này không đổi món nào lên web.
+        db.collection("products").where("stock", ">", 0).get(),
       ]);
       categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       // Loại hàng bị tắt trong tab "Web bán hàng" của app (shopVisible === false)
