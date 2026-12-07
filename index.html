@@ -343,6 +343,9 @@
           <button id="addReceiptBtn" class="btn btn-primary" type="button">+ Phiếu thu</button>
           <button id="addPaymentBtn" class="btn btn-danger" type="button">+ Phiếu chi</button>
         </div>
+        <div class="period-picker">
+          <input id="cashDate" type="date" aria-label="Chọn ngày xem sổ quỹ">
+        </div>
       </div>
       <div class="stat-grid stat-grid-4">
         <div class="stat-card"><span class="stat-label">Quỹ đầu ngày</span><b id="cashOpening">0</b><span class="stat-sub" id="cashOpeningDate"></span></div>
@@ -357,10 +360,6 @@
           <tbody id="cashDetailBody"></tbody>
         </table>
         <p class="muted" id="cashShipNote" style="margin:8px 0 0"></p>
-      </div>
-      <div class="toolbar">
-        <input id="cashDate" type="date">
-        <span class="muted">Phiếu thu / chi trong ngày đã chọn</span>
       </div>
       <div class="card table-card">
         <table class="tbl">
