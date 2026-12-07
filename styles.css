@@ -455,17 +455,17 @@ select.mini-input { width: auto; }
 .receipt .c { text-align: center; }
 .receipt .r { display: flex; justify-content: space-between; }
 .receipt hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
-/* Bảng món trên hóa đơn 80mm (v120): layout cố định + bề rộng từng cột
-   + đệm ngang — trước đây không đệm ngang, không bề rộng cột nên các cột
-   dính liền nhau ("SLGiá", "775.0001.550.000"). Tên món lấy phần còn lại,
-   SL/Giá/TT căn phải như mọi bảng số khác trong app. */
-.receipt table { width: 100%; font-size: 12px; border-collapse: collapse; table-layout: fixed; }
-.receipt td, .receipt th { padding: 2px 3px; text-align: left; }
-.receipt td:first-child, .receipt th:first-child { padding-left: 0; overflow-wrap: break-word; }
-.receipt td:last-child, .receipt th:last-child { padding-right: 0; }
-.receipt td:nth-child(2), .receipt th:nth-child(2) { width: 12%; text-align: right; }
-.receipt td:nth-child(3), .receipt th:nth-child(3) { width: 26%; text-align: right; }
-.receipt td:nth-child(4), .receipt th:nth-child(4) { width: 27%; text-align: right; }
+/* Hóa đơn 80mm kiểu 2 dòng (v121): tên món 1 dòng (dài tự xuống dòng),
+   dòng dưới là Giá — SL — Thành tiền; dòng "Số lượng sản phẩm" ở phần tổng
+   để nhân viên kiểm lại. Thay bảng 4 cột cũ (v120). */
+.rc-head, .rc-line { display: flex; }
+.rc-head { font-weight: 700; border-bottom: 1px solid #000; padding-bottom: 2px; margin-bottom: 2px; }
+.rc-head span:first-child, .rc-price { flex: 1; text-align: left; }
+.rc-head span:nth-child(2), .rc-qty { width: 15%; text-align: center; }
+.rc-head span:last-child, .rc-total { width: 30%; text-align: right; }
+.rc-item + .rc-item { border-top: 1px dashed #000; padding-top: 4px; margin-top: 4px; }
+.rc-name { overflow-wrap: break-word; }
+.rc-price s { color: #666; }
 
 /* Danh sách món trong cửa sổ hóa đơn (v137-dev): lưới 4 cột như bảng trên
    máy tính, các số canh đỉnh hàng thay vì canh giữa (bảng cũ chen 4 cột
@@ -676,6 +676,13 @@ select.mini-input { width: auto; }
 .pv-group-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: #173d1b; }
 .pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pv-card { background: #fff; border: 1px solid #e9e6df; border-radius: 16px; overflow: hidden; }
+/* Kéo thả đổi vị trí món trong xem trước web (v121, chỉ chuột):
+   chỉ ảnh món là tay cầm (con trỏ bàn tay), tên món và khoảng trống dưới
+   tên giữ con trỏ thường. Trong lúc kéo, các thẻ tự dồn xuống nhường chỗ
+   (xếp lại trực tiếp trong DOM); thả ngoài nhóm thì về vị trí cũ. */
+.pv-thumb[draggable="true"] { cursor: grab; }
+.pv-thumb[draggable="true"]:active { cursor: grabbing; }
+.pv-card.pv-dragging { opacity: .45; }
 /* Ảnh món hàng trong xem trước (v117): contain để hiện đủ sản phẩm,
    không cắt; nền trắng cho phần trống. */
 .pv-thumb { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 28px; }
