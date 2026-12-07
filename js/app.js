@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v117";
+const APP_VERSION = "v118";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3081,7 +3081,10 @@ async function reverseOrderEffects(o) {
     const rm = o.codMethod === "transfer" ? "transfer" : "cash";
     await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", method: rm, amount: s.goods, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hàng ${o.code} (COD${rm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: o.id });
   } else if (o.payment === "cash" || o.payment === "transfer") {
-    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", amount: s.revenue, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hóa đơn ${o.code}`, orderId: o.id });
+    // Phiếu hoàn tiền mang đúng hình thức của đơn (v118): đơn chuyển khoản
+    // hoàn bằng chuyển khoản, không được tính là tiền mặt. Thiếu method thì
+    // entryMethod mặc định là "cash" nên két bị trừ oan (đơn HD261205016).
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", method: o.payment, amount: s.revenue, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hóa đơn ${o.code}`, orderId: o.id });
   } else if (o.payment === "debt" && o.customerId) {
     const c = db.customers.find((x) => x.id === o.customerId);
     if (c) { c.debt = Math.max(0, (c.debt || 0) - s.revenue); await DB.put("customers", c); }
@@ -3630,7 +3633,12 @@ function entryMethod(x) {
 function cashBeforeAmount(orders, cashEntries, date, resetDate) {
   const afterReset = (d) => !resetDate || d >= resetDate;
   const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && (o.payment === "cash" || o.payment === "cod")).reduce((s, o) => s + cashInOf(o), 0);
-  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && entryMethod(x) === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
+  // Phiếu "Hoàn tiền trả hàng" cũng loại khỏi đây (v118): đơn đã trả thì
+  // trạng thái không còn "completed" nên tiền bán đã bị loại khỏi
+  // fromOrders; trừ thêm phiếu hoàn nữa là tính 2 lần, két âm oan từ hôm
+  // sau (đơn HD261205016, trả tối 06/12, két âm sáng 07/12). Phiếu vẫn
+  // hiện trong Sổ quỹ làm chứng từ, chỉ không trừ vào quỹ nữa.
+  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && x.category !== "Hoàn tiền trả hàng" && entryMethod(x) === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
   return fromOrders + fromEntries;
 }
 function renderCashbook() {
