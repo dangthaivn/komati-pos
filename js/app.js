@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v121";
+const APP_VERSION = "v122";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2397,20 +2397,26 @@ let onlineListenerRetries = 0;
 let onlineListSig = ""; // id:trạng thái của danh sách đang hiển thị
 let onlineDirtyOrders = new Set(); // đơn đang gõ số lượng cân/phí ship, nháp chưa lưu xong
 let onlineRerenderNeeded = false; // có đơn mới nhưng đang gõ dở nên chưa tải lại
-// ---- Kiểu chuông báo đơn online mới (v126-dev: 4 kiểu, Quản trị chọn) ----
+// ---- Kiểu chuông báo đơn online mới (v122: 7 kiểu, Quản trị chọn) ----
 // Ô chọn chuông nằm cạnh nút "Thử chuông" ở đầu tab Đơn online; chỉ Quản trị
 // mới thấy + đổi được. Lựa chọn lưu chung trong settings/store
 // (DB.get().settings.onlineBell) nên mọi máy nhân viên đều kêu đúng kiểu
-// Sếp đã chọn. Mặc định: "long" (dài, ~2,1 giây) — chuông cũ chỉ ~0,6 giây
-// nên nhân viên đang bận dễ nghe không kịp.
+// Sếp đã chọn. Mặc định: "long" (dài, ~2,1 giây).
+// Chuông to: sóng vuông (square) nghe gắt, dễ nhận biết hơn sóng sine nhẹ
+// nhàng; gain 1.0 là mức to nhất không vỡ tiếng. Mỗi kiểu có thể ghi đè
+// gain / type / gap (khoảng cách giữa các nốt) / dur (độ dài mỗi nốt).
 const ONLINE_BELLS = {
   short: { label: "Ngắn (2 tiếng)", notes: [784, 1047] },
   medium: { label: "Vừa (2 tiếng ×2)", notes: [784, 1047, 784, 1047] },
   long: { label: "Dài (2 tiếng ×3)", notes: [784, 1047, 784, 1047, 784, 1047] },
   triple: { label: "3 nốt (Sol–Đô–Mi ×2)", notes: [784, 1047, 1319, 784, 1047, 1319] },
+  urgent: { label: "Gấp, to (2 tông ×4)", notes: [880, 1319, 880, 1319, 880, 1319, 880, 1319], type: "square", gain: 1, gap: 0.2, dur: 0.18 },
+  alarm: { label: "Báo động (dồn dập ×6)", notes: [1568, 1568, 1568, 1568, 1568, 1568], type: "square", gain: 1, gap: 0.15, dur: 0.13 },
+  loudlong: { label: "To, dài (2 tiếng ×4)", notes: [784, 1047, 784, 1047, 784, 1047, 784, 1047], gain: 1 },
 };
-// Âm lượng chuông báo đơn mới (v131-dev: 0.4, tăng từ 0.25 cho to hơn 1 xí).
-const ONLINE_BELL_GAIN = 0.4;
+// Âm lượng chuông báo đơn mới (v122: 0.9, tăng từ 0.4 — chuông cũ kêu
+// quá nhỏ, nhân viên đang bận nghe không kịp).
+const ONLINE_BELL_GAIN = 0.9;
 const ONLINE_BELL_DEFAULT = "long";
 function getOnlineBell() {
   const k = (DB.get().settings || {}).onlineBell;
@@ -2422,19 +2428,23 @@ function playNewOrderSound() {
     if (!onlineAudioCtx) onlineAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (onlineAudioCtx.state === "suspended") onlineAudioCtx.resume();
     const ctx = onlineAudioCtx;
-    // Mỗi nốt 0,25 giây, nốt sau bắt đầu sau nốt trước 0,35 giây.
-    ONLINE_BELLS[getOnlineBell()].notes.forEach((freq, i) => {
-      const delay = i * 0.35;
+    const bell = ONLINE_BELLS[getOnlineBell()];
+    const gain = bell.gain || ONLINE_BELL_GAIN;
+    const gap = bell.gap || 0.35;
+    const dur = bell.dur || 0.3;
+    // Mỗi nốt dài dur, nốt sau bắt đầu sau nốt trước gap.
+    bell.notes.forEach((freq, i) => {
+      const delay = i * gap;
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
+      const g = ctx.createGain();
+      osc.type = bell.type || "sine";
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-      gain.gain.exponentialRampToValueAtTime(ONLINE_BELL_GAIN, ctx.currentTime + delay + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.28);
-      osc.connect(gain); gain.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+      g.gain.exponentialRampToValueAtTime(gain, ctx.currentTime + delay + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + dur - 0.02);
+      osc.connect(g); g.connect(ctx.destination);
       osc.start(ctx.currentTime + delay);
-      osc.stop(ctx.currentTime + delay + 0.3);
+      osc.stop(ctx.currentTime + delay + dur);
     });
   } catch (e) { console.warn("Không phát được tiếng báo đơn mới:", e); }
 }
@@ -2787,19 +2797,6 @@ async function moveShopProduct(pid, catId, mode) {
   await reorderShopItems("products", list);
   return { moved: true, name: p.name, newIdx };
 }
-// Kéo thả: đưa món tới vị trí newIdx trong cùng nhóm (newIdx tính trên
-// danh sách đầy đủ của nhóm, đã trừ món đang kéo). Cùng đường lưu với nút.
-async function moveShopProductTo(pid, catId, newIdx) {
-  const list = shopGroupList(catId);
-  const idx = list.findIndex((p) => p.id === pid);
-  if (idx < 0) return { moved: false };
-  const p = list[idx];
-  newIdx = Math.max(0, Math.min(list.length - 1, newIdx));
-  if (newIdx === idx) return { moved: false };
-  list.splice(newIdx, 0, list.splice(idx, 1)[0]);
-  await reorderShopItems("products", list);
-  return { moved: true, name: p.name, newIdx };
-}
 
 // Khung xem trước trực tiếp: vẽ đúng như shop thật (ảnh bìa + slogan,
 // logo + tên + giới thiệu, rồi các nhóm hàng). Nút 📷 ở góc ảnh bìa/logo
@@ -2819,9 +2816,6 @@ function renderWebShopPreview(db, settings, defaults) {
   const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
   const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN");
   const fmtQty = (q) => DB.roundQty(q).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
-  // Kéo thả chỉ có trên máy tính có chuột (hover + pointer fine) — điện thoại
-  // giữ nút ↑ ↓ vì kéo bằng tay dễ nhầm với vuốt cuộn trang.
-  const canDrag = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   let groupsHtml = "";
   for (const c of cats) {
     // allItems = toàn bộ món còn hàng của nhóm (đúng thứ tự shop thật);
@@ -2836,8 +2830,8 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${allItems.length} món còn hàng</div></div>
       <div class="pv-grid">${items.map((p) => {
         const idx = allItems.findIndex((q) => q.id === p.id);
-        return `<div class="pv-card" ${canDrag ? `data-pid="${esc(p.id)}" data-cat="${esc(c.id)}"` : ""}>
-        <div class="pv-thumb" ${canDrag ? `draggable="true" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" title="Kéo ảnh để đổi vị trí trong nhóm"` : ""}>${p.image ? `<img src="${esc(p.image)}" alt="" draggable="false">` : "🖼️"}</div>
+        return `<div class="pv-card">
+        <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
         <div class="pv-move">
           <button class="pv-mv" type="button" data-mv="top" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Đưa lên đầu nhóm">⤒ Lên đầu</button>
@@ -2897,61 +2891,6 @@ function renderWebShopPreview(db, settings, defaults) {
     notify(`Đã đổi vị trí “${res.name}”.`);
     renderShopSettings();
   }));
-
-  // Kéo thả đổi vị trí món trong cùng nhóm (v121, chỉ chuột — xem canDrag
-  // ở trên). Tay cầm là ẢNH món (con trỏ bàn tay); tên món và khoảng trống
-  // giữ con trỏ thường. Trong lúc kéo, các thẻ tự dồn xuống nhường chỗ bằng
-  // cách xếp lại trực tiếp trong DOM; thả ngoài nhóm thì về vị trí cũ.
-  if (canDrag) {
-    let dragPid = null, dragCat = null, dropped = false;
-    wrap.querySelectorAll(".pv-card").forEach((card) => {
-      const thumb = card.querySelector(".pv-thumb");
-      if (!thumb || !thumb.draggable) return;
-      thumb.addEventListener("dragstart", (e) => {
-        dragPid = thumb.dataset.pid; dragCat = thumb.dataset.cat; dropped = false;
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", dragPid);
-        try { e.dataTransfer.setDragImage(card, 0, 0); } catch (_) {}
-        card.classList.add("pv-dragging");
-      });
-      thumb.addEventListener("dragend", () => {
-        card.classList.remove("pv-dragging");
-        if (!dropped) renderShopSettings(); // thả ngoài nhóm / hủy kéo: về vị trí cũ
-        dragPid = null; dragCat = null; dropped = false;
-      });
-      card.addEventListener("dragover", (e) => {
-        if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        // Dồn thẻ đang kéo tới trước/sau thẻ đích theo nửa trên/dưới của thẻ
-        // đích — các thẻ khác tự lùi xuống nhường chỗ ngay trong lúc kéo.
-        const grid = card.parentElement;
-        const dragEl = grid.querySelector(`.pv-card[data-pid="${dragPid}"]`);
-        if (!dragEl) return;
-        const rect = card.getBoundingClientRect();
-        if ((e.clientY - rect.top) < rect.height / 2) {
-          if (dragEl.nextElementSibling !== card) grid.insertBefore(dragEl, card);
-        } else {
-          if (dragEl.previousElementSibling !== card) grid.insertBefore(dragEl, card.nextElementSibling);
-        }
-      });
-      card.addEventListener("drop", async (e) => {
-        e.preventDefault();
-        if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
-        dropped = true;
-        const grid = card.parentElement;
-        const order = [...grid.querySelectorAll(".pv-card")].map((el) => el.dataset.pid);
-        const newIdx = order.indexOf(dragPid);
-        if (newIdx < 0) { renderShopSettings(); return; }
-        const res = await moveShopProductTo(dragPid, dragCat, newIdx);
-        if (!res.moved) { renderShopSettings(); return; }
-        if (res.newIdx >= 8) shopPreviewExpanded.add(dragCat);
-        DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "🌐");
-        notify(`Đã đổi vị trí “${res.name}”.`);
-        renderShopSettings();
-      });
-    });
-  }
 
   // Kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị (kiểu Facebook).
   const hero = $("#pvHero");

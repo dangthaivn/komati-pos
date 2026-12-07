@@ -676,13 +676,6 @@ select.mini-input { width: auto; }
 .pv-group-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: #173d1b; }
 .pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pv-card { background: #fff; border: 1px solid #e9e6df; border-radius: 16px; overflow: hidden; }
-/* Kéo thả đổi vị trí món trong xem trước web (v121, chỉ chuột):
-   chỉ ảnh món là tay cầm (con trỏ bàn tay), tên món và khoảng trống dưới
-   tên giữ con trỏ thường. Trong lúc kéo, các thẻ tự dồn xuống nhường chỗ
-   (xếp lại trực tiếp trong DOM); thả ngoài nhóm thì về vị trí cũ. */
-.pv-thumb[draggable="true"] { cursor: grab; }
-.pv-thumb[draggable="true"]:active { cursor: grabbing; }
-.pv-card.pv-dragging { opacity: .45; }
 /* Ảnh món hàng trong xem trước (v117): contain để hiện đủ sản phẩm,
    không cắt; nền trắng cho phần trống. */
 .pv-thumb { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 28px; }
