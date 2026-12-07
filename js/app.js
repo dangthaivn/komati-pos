@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v118";
+const APP_VERSION = "v119";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -619,7 +619,7 @@ function renderProducts() {
       <td>${esc(cat ? cat.name : "")}</td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
       <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${DB.roundQty(p.stock)} ${esc(p.unit)}`}</td>
-      <td>${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
+      <td class="ctr">${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
       <td style="white-space:nowrap">
         ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng nhanh</button>`}
         <button class="link-btn" data-act="edit" data-id="${p.id}" type="button">Sửa</button>
@@ -1744,12 +1744,13 @@ function openCategoryModal() {
   const db = DB.get();
   const count = (id) => db.products.filter((p) => p.categoryId === id).length;
   openModal(`<h3>🗂 Nhóm hàng</h3>
-    <p class="muted">Thêm, đổi tên hoặc xóa nhóm hàng. Nhóm đang có hàng hóa thì không xóa được.</p>
+    <p class="muted">Thêm, đổi tên hoặc xóa nhóm hàng. Nhóm đang có hàng hóa thì không xóa được. Nút ↑ ↓ đổi vị trí nhóm trong danh sách thả xuống ở tab Hàng hóa (chỉ hiện trên máy tính).</p>
     <div class="toolbar" style="margin-top:10px">
       <input id="catNewName" type="text" placeholder="Tên nhóm hàng mới…" autocomplete="off" style="flex:1">
       <button id="catAddBtn" class="btn btn-primary" type="button">+ Thêm nhóm</button>
     </div>
-    <div id="catList">${db.categories.map((c) => `<div class="rank-row"><span>${esc(c.name)} <span class="muted">(${count(c.id)} mặt hàng)</span></span><span style="white-space:nowrap">
+    <div id="catList">${db.categories.map((c, i) => `<div class="rank-row"><span>${esc(c.name)} <span class="muted">(${count(c.id)} mặt hàng)</span></span><span style="white-space:nowrap">
+      <span class="cat-move"><button class="link-btn" data-act="up" data-id="${c.id}" type="button" title="Lên trên" ${i === 0 ? "disabled" : ""}>↑</button><button class="link-btn" data-act="down" data-id="${c.id}" type="button" title="Xuống dưới" ${i === db.categories.length - 1 ? "disabled" : ""}>↓</button></span>
       <button class="link-btn" data-act="rename" data-id="${c.id}" type="button">Đổi tên</button>
       <button class="link-btn" data-act="del" data-id="${c.id}" type="button" style="color:var(--red)">Xóa</button></span></div>`).join("") || `<p class="muted">Chưa có nhóm hàng nào.</p>`}</div>
     <div class="modal-actions"><button class="btn btn-ghost" type="button" onclick="closeModal()">Đóng</button></div>`);
@@ -1757,12 +1758,22 @@ function openCategoryModal() {
     const name = $("#catNewName").value.trim();
     if (!name) { notify("Nhập tên nhóm hàng."); return; }
     if (db.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) { notify(`Nhóm "${name}" đã có rồi.`); return; }
-    await DB.put("categories", { id: DB.uid("cat"), name });
+    await DB.put("categories", { id: DB.uid("cat"), name, catOrder: Math.max(-1, ...db.categories.map((x) => typeof x.catOrder === "number" ? x.catOrder : -1)) + 1 });
     closeModal(); openCategoryModal(); renderProducts();
   });
   $("#catList").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-act]"); if (!btn) return;
     const c = db.categories.find((x) => x.id === btn.dataset.id); if (!c) return;
+    if (btn.dataset.act === "up" || btn.dataset.act === "down") {
+      const idx = db.categories.findIndex((x) => x.id === c.id);
+      const j = btn.dataset.act === "up" ? idx - 1 : idx + 1;
+      if (idx < 0 || j < 0 || j >= db.categories.length) return;
+      const arr = db.categories;
+      [arr[idx], arr[j]] = [arr[j], arr[idx]];
+      for (let k = 0; k < arr.length; k++) { arr[k].catOrder = k; await DB.put("categories", arr[k]); }
+      closeModal(); openCategoryModal(); renderProducts();
+      return;
+    }
     if (btn.dataset.act === "rename") {
       const name = prompt("Tên nhóm hàng mới:", c.name);
       if (name === null) return;
@@ -3906,6 +3917,10 @@ function renderPrintSettings() {
   $("#setReceiptFontSize").value = String(s.receiptFontSize || 12);
   $("#setShowLogo").checked = !!s.showLogo;
   $("#setShowAddress").checked = !!s.showAddress;
+  $("#setReceiptTitle").value = s.receiptTitle || "HÓA ĐƠN BÁN HÀNG";
+  $("#setCustName").checked = s.receiptCustName !== false;
+  $("#setCustAddr").checked = !!s.receiptCustAddr;
+  $("#setCustPhone").checked = !!s.receiptCustPhone;
   const prev = $("#storeLogoPreview");
   if (s.logo) { prev.src = s.logo; $("#logoPreviewWrap").hidden = false; } else $("#logoPreviewWrap").hidden = true;
   renderReceiptPreview();
@@ -3928,7 +3943,8 @@ $("#removeLogoBtn").addEventListener("click", () => {
 });
 function sampleOrderForPreview() {
   return {
-    code: "HD000001", date: todayStr(), time: new Date().toISOString(), customerName: "Khách lẻ",
+    code: "HD000001", date: todayStr(), time: new Date().toISOString(), customerName: "Chị Lan",
+    customerAddress: "12 Nguyễn Huệ, TP Huế", customerPhone: "0905 123 456",
     items: [
       { productId: "x", name: "Quả Anh Đào (Cherry) Đỏ Royal Lynn ÚC", unit: "Kg", qty: 2, price: 775000, discount: 0 },
       { productId: "y", name: "Quả quýt tươi đóng 2kg/hộp", unit: "Hộp", qty: 1, price: 180000, discount: 10000 },
@@ -3940,13 +3956,24 @@ function buildReceiptHTML(o) {
   const s = DB.get().settings;
   const st = orderStats(o);
   const fs = s.receiptFontSize || 12;
+  // Thông tin khách in trên hóa đơn: chỉ những mục được tích ở tab In ấn
+  // (mặc định chỉ Tên). Địa chỉ/SĐT lấy từ hồ sơ khách (theo customerId);
+  // đơn xem trước dùng địa chỉ/SĐT mẫu ghi sẵn trên đơn.
+  const cust = (o.customerId && DB.get().customers.find((c) => c.id === o.customerId)) || {};
+  const custAddr = o.customerAddress || cust.address || "";
+  const custPhone = o.customerPhone || cust.phone || "";
+  const custLines = [
+    s.receiptCustName !== false ? `<div>Khách hàng: ${esc(o.customerName || "Khách lẻ")}</div>` : "",
+    s.receiptCustAddr && custAddr ? `<div>Địa chỉ: ${esc(custAddr)}</div>` : "",
+    s.receiptCustPhone && custPhone ? `<div>ĐT: ${esc(custPhone)}</div>` : "",
+  ].filter(Boolean).join("");
   return `<div class="receipt" style="font-size:${fs}px">
     ${s.showLogo && s.logo ? `<div class="c"><img src="${s.logo}" style="max-width:48mm;max-height:20mm" alt=""></div>` : ""}
     <h4>${esc(s.storeName || "KOMATI")}</h4>
     ${s.showAddress ? `<div class="c">${esc(s.storeAddress || "")}<br>ĐT: ${esc(s.storePhone || "")}</div>` : ""}
     <hr>
-    <div class="c"><b>HÓA ĐƠN BÁN HÀNG</b><br>${esc(o.code)} — ${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
-    <div>Khách hàng: ${esc(o.customerName || "Khách lẻ")}</div>
+    <div class="c"><b>${esc(s.receiptTitle || "HÓA ĐƠN BÁN HÀNG")}</b><br>${esc(o.code)} — ${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
+    ${custLines}
     <hr>
     <table><thead><tr><th>Mặt hàng</th><th>SL</th><th>Giá</th><th>TT</th></tr></thead>
     <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.discount ? `<br><small>Giảm ${fmt(it.discount)}đ</small>` : ""}</td><td>${it.qty}</td><td>${fmt(it.price)}</td><td>${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
@@ -3965,9 +3992,14 @@ function renderReceiptPreview() {
   s.receiptFontSize = parseInt($("#setReceiptFontSize").value) || 12;
   s.showLogo = $("#setShowLogo").checked;
   s.showAddress = $("#setShowAddress").checked;
+  s.receiptTitle = $("#setReceiptTitle").value.trim() || "HÓA ĐƠN BÁN HÀNG";
+  s.receiptCustName = $("#setCustName").checked;
+  s.receiptCustAddr = $("#setCustAddr").checked;
+  s.receiptCustPhone = $("#setCustPhone").checked;
   $("#receiptPreview").innerHTML = buildReceiptHTML(sampleOrderForPreview());
 }
-["setReceiptFontSize", "setShowLogo", "setShowAddress"].forEach((id) => $("#" + id).addEventListener("change", renderReceiptPreview));
+["setReceiptFontSize", "setShowLogo", "setShowAddress", "setCustName", "setCustAddr", "setCustPhone"].forEach((id) => $("#" + id).addEventListener("change", renderReceiptPreview));
+$("#setReceiptTitle").addEventListener("input", renderReceiptPreview);
 $("#savePrintSettings").addEventListener("click", async () => {
   const s = DB.get().settings;
   s.storeName = $("#setStoreName").value.trim();
@@ -3977,6 +4009,10 @@ $("#savePrintSettings").addEventListener("click", async () => {
   s.receiptFontSize = parseInt($("#setReceiptFontSize").value) || 12;
   s.showLogo = $("#setShowLogo").checked;
   s.showAddress = $("#setShowAddress").checked;
+  s.receiptTitle = $("#setReceiptTitle").value.trim() || "HÓA ĐƠN BÁN HÀNG";
+  s.receiptCustName = $("#setCustName").checked;
+  s.receiptCustAddr = $("#setCustAddr").checked;
+  s.receiptCustPhone = $("#setCustPhone").checked;
   if (pendingLogo) { s.logo = pendingLogo; pendingLogo = null; }
   await DB.put("settings", s);
   renderReceiptPreview();

@@ -64,6 +64,7 @@ const DB = (() => {
         storeName: "Cửa hàng Farm Plus", storeAddress: "13 Trần Quang Khải, TP Huế",
         storePhone: "0775 657585", logo: "", receiptFooter: "Cảm ơn quý khách đã ủng hộ Farm Plus!",
         receiptFontSize: 12, showLogo: true, showAddress: true, onlineBell: "long",
+        receiptTitle: "HÓA ĐƠN BÁN HÀNG", receiptCustName: true, receiptCustAddr: false, receiptCustPhone: false,
       },
       categories: cats,
       products,
@@ -206,6 +207,15 @@ const DB = (() => {
     // nhập hàng mới). Không xếp thì slice(0,12) ở Tổng quan lấy 12 mục
     // ngẫu nhiên — toàn hoạt động cũ từ mấy ngày trước.
     if (Array.isArray(data.activity)) data.activity.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+    // Thứ tự nhóm hàng (tab Hàng hóa): xếp theo catOrder, chưa có thì xếp
+    // sau rồi theo tên. Nhóm nào chưa có catOrder thì ghi lại theo thứ tự
+    // hiện tại (chỉ 1 lần) để lần sau thứ tự ổn định.
+    const catOrderOf = (c) => (typeof c.catOrder === "number" ? c.catOrder : 1e9);
+    data.categories.sort((a, b) => catOrderOf(a) - catOrderOf(b) || String(a.name || "").localeCompare(String(b.name || "")));
+    if (data.categories.some((c) => typeof c.catOrder !== "number")) {
+      data.categories.forEach((c, i) => { c.catOrder = i; });
+      await Promise.all(data.categories.map((c) => saveToFirestore("categories", c)));
+    }
     return data;
   }
   async function saveToFirestore(coll, item) {

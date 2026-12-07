@@ -199,8 +199,12 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding-top: 8px; overflow-x: auto; }
 .bar-col { flex: 1 0 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
 .bar-col .bar { width: 100%; max-width: 34px; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; }
-.bar-col .bar-lab { font-size: 11px; color: var(--muted); }
-.bar-col .bar-val { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Nhãn ngày (5,10,15,20,25,30) và nhãn số tiền trên cột PHẢI có chiều cao
+   cố định: ngày không có số thì nhãn rỗng co về 0px, cột có số cao hơn
+   ~15px — vì .bar-col xếp từ dưới lên (flex-end) nên chân các cột bị đội
+   lên không đều. Khóa chiều cao thì chân mọi cột bằng nhau. */
+.bar-col .bar-lab { font-size: 11px; color: var(--muted); height: 15px; line-height: 15px; }
+.bar-col .bar-val { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; height: 14px; line-height: 14px; }
 /* Biểu đồ cột ngang Top 10: tên trái, cột ngang giữa, số tiền phải.
    Luôn chia sẵn 10 dòng, dòng chưa có số liệu hiện mờ. */
 .hbar-row { display: grid; grid-template-columns: minmax(0, 180px) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
@@ -227,6 +231,15 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .tbl th { background: #f8fafc; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
 .tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl td.ctr, .tbl th.ctr { text-align: center; }
+/* Nút đổi vị trí nhóm hàng trong modal Nhóm hàng — chỉ máy tính, điện
+   thoại ẩn (quy tắc ở cuối file). */
+.cat-move { display: inline-flex; gap: 2px; margin-right: 8px; vertical-align: middle; }
+.cat-move .link-btn { padding: 0 5px; }
+.cat-move .link-btn:disabled { opacity: .25; cursor: default; }
+/* Dòng "Tên khách hàng: [x] Tên [x] Địa chỉ [x] SĐT" trong tab In ấn. */
+.check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin: 12px 0; font-size: 14px; font-weight: 500; }
+.check-row .check { margin: 0 !important; }
 .tbl .cb { width: 36px; }
 .tbl tr:hover td { background: #f8fafc; }
 .pname { font-weight: 600; }
@@ -814,3 +827,6 @@ select.mini-input { width: auto; }
    còn lại (v109). */
 .qi-main .qi-amt { display: flex; align-items: center; justify-content: flex-end; height: 40px; margin-top: 5px; font-size: 16px; font-weight: 700; color: var(--text); }
 @media (max-width: 720px) { .qi-main { grid-template-columns: 96px 1fr 96px; gap: 6px; } }
+/* v143-dev: nút đổi vị trí nhóm hàng chỉ có trên máy tính — điện thoại
+   không bổ sung tính năng này nên ẩn hẳn. */
+@media (max-width: 720px) { .cat-move { display: none; } }

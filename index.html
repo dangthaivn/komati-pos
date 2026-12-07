@@ -154,7 +154,7 @@
       </div>
       <div class="card table-card">
         <table class="tbl">
-          <thead><tr><th class="cb"><input id="checkAllProducts" type="checkbox"></th><th>Mã hàng</th><th>Tên hàng</th><th>Nhóm</th><th>Giá bán</th><th>Giá vốn</th><th>Tồn kho</th><th>Hạn sử dụng</th><th></th></tr></thead>
+          <thead><tr><th class="cb"><input id="checkAllProducts" type="checkbox"></th><th>Mã hàng</th><th>Tên hàng</th><th>Nhóm</th><th class="num">Giá bán</th><th class="num">Giá vốn</th><th class="num">Tồn kho</th><th class="ctr">Hạn sử dụng</th><th></th></tr></thead>
           <tbody id="productTable"></tbody>
         </table>
       </div>
@@ -182,7 +182,7 @@
       </div>
       <div class="card table-card">
         <table class="tbl" id="ordersTbl">
-          <thead><tr><th class="cb"><input id="checkAllOrders" type="checkbox"></th><th>Mã hóa đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Tổng tiền</th><th>Thanh toán</th><th>Trạng thái</th><th></th></tr></thead>
+          <thead><tr><th class="cb"><input id="checkAllOrders" type="checkbox"></th><th>Mã hóa đơn</th><th>Thời gian</th><th>Khách hàng</th><th class="num">Tổng tiền</th><th>Thanh toán</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody id="orderTable"></tbody>
         </table>
         <div id="ordersEmpty" class="empty-state" hidden>Chưa có hóa đơn nào trong kỳ.</div>
@@ -315,7 +315,7 @@
       </div>
       <div class="card table-card">
         <table class="tbl" id="customersTbl">
-          <thead><tr><th class="cb"><input id="checkAllCustomers" type="checkbox"></th><th>Mã khách hàng</th><th>Tên khách hàng</th><th>Điện thoại</th><th>Nợ hiện tại</th><th>Tổng bán</th><th></th></tr></thead>
+          <thead><tr><th class="cb"><input id="checkAllCustomers" type="checkbox"></th><th>Mã khách hàng</th><th>Tên khách hàng</th><th>Điện thoại</th><th class="num">Nợ hiện tại</th><th class="num">Tổng bán</th><th></th></tr></thead>
           <tbody id="customerTable"></tbody>
         </table>
         <div id="customersEmpty" class="empty-state" hidden>Chưa có khách hàng nào.</div>
@@ -361,7 +361,7 @@
       </div>
       <div class="card table-card">
         <table class="tbl">
-          <thead><tr><th>Mã phiếu</th><th>Thời gian</th><th>Loại thu chi</th><th>Hình thức</th><th>Người nộp/nhận</th><th>Giá trị</th><th></th></tr></thead>
+          <thead><tr><th>Mã phiếu</th><th>Thời gian</th><th>Loại thu chi</th><th>Hình thức</th><th>Người nộp/nhận</th><th class="num">Giá trị</th><th></th></tr></thead>
           <tbody id="cashTable"></tbody>
         </table>
       </div>
@@ -379,6 +379,12 @@
           <label>Logo cửa hàng
             <span class="file-row"><input id="setStoreLogo" type="file" accept="image/*" hidden><button id="uploadLogoBtn" class="btn btn-outline" type="button">Tải lên logo</button><span id="logoPreviewWrap" class="logo-preview-wrap" hidden><img id="storeLogoPreview" class="logo-preview" alt=""><button id="removeLogoBtn" class="logo-remove-btn" type="button" title="Xóa logo">✕</button></span></span>
           </label>
+          <label>Tiêu đề hóa đơn<input id="setReceiptTitle" type="text" placeholder="HÓA ĐƠN BÁN HÀNG"></label>
+          <div class="check-row"><span>Tên khách hàng:</span>
+            <label class="check"><input id="setCustName" type="checkbox" checked> Tên</label>
+            <label class="check"><input id="setCustAddr" type="checkbox"> Địa chỉ</label>
+            <label class="check"><input id="setCustPhone" type="checkbox"> Số điện thoại</label>
+          </div>
           <label>Ghi chú cuối hóa đơn<textarea id="setReceiptFooter" rows="2"></textarea></label>
           <label>Cỡ chữ hóa đơn (px)
             <select id="setReceiptFontSize"><option value="11">11</option><option value="12" selected>12</option><option value="13">13</option><option value="14">14</option></select>
