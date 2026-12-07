@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v123";
+const APP_VERSION = "v124";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -600,7 +600,7 @@ function renderProducts() {
   const list = filteredProducts();
   const totalQty = list.reduce((s, p) => s + (p.stock || 0), 0);
   const totalCost = list.reduce((s, p) => s + (p.stock || 0) * (p.costPrice || 0), 0);
-  $("#productCount").innerHTML = `<b>${fmt(list.length)}</b> mặt hàng · Tồn kho: <b>${fmtQty(totalQty)}</b> · Giá trị vốn: <b>${fmt(totalCost)}đ</b>`;
+  $("#productCount").innerHTML = `Tồn kho: <b>${fmtQty(totalQty)}</b> · Giá trị vốn: <b>${fmt(totalCost)}đ</b>`;
   const exp = expiringProducts();
   // Chỉ vẽ 1 trang (50 dòng) như tab Khách hàng.
   prodTotalPages = Math.max(1, Math.ceil(list.length / PROD_PAGE_SIZE));
@@ -614,9 +614,9 @@ function renderProducts() {
     return `<tr>
       <td class="cb"><input type="checkbox" class="row-check" data-id="${p.id}" ${productSel.has(p.id) ? "checked" : ""}></td>
       <td>${esc(p.code)}</td>
-      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb">${p.image ? `<img src="${p.image}" alt="">` : "🖼️"}</span>
+      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb" style="flex:none">${p.image ? `<img src="${p.image}" alt="">` : "🖼️"}</span>
         <span><span class="pname">${esc(p.name)}</span>${p.isBundle ? ` <span class="badge badge-blue">Combo</span>` : ""}<br><span class="psub">${esc(p.unit)}${p.units.length ? " · +" + p.units.map((u) => u.name).join(", ") : ""}${p.isBundle ? " · chọn thành phần lúc bán" : ""}</span></span></div></td>
-      <td>${esc(cat ? cat.name : "")}</td>
+      <td><span class="pcat">${esc(cat ? cat.name : "")}</span></td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
       <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${DB.roundQty(p.stock)} ${esc(p.unit)}`}</td>
       <td class="ctr">${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>

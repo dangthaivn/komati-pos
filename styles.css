@@ -168,7 +168,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
    điện thoại giữ bố cục v67 (tìm 2/3 + nhóm 1/3, dòng số liệu xuống hàng). */
 #view-products .prod-search-wrap { flex: 0 1 340px; }
 #view-products #productCategoryFilter { flex: none; width: 210px; }
-#view-products #productCount { flex: 1; font-size: 15px; font-weight: 700; color: var(--text); text-align: right; }
+#view-products #productCount { flex: 1; font-size: 15px; font-weight: 700; color: var(--text); text-align: right; white-space: nowrap; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .card-head h3 { min-width: 0; }
@@ -523,6 +523,23 @@ select.mini-input { width: auto; }
   .form-row { grid-template-columns: 1fr; }
   .perm-grid { grid-template-columns: 1fr; }
   .tbl { min-width: 640px; }
+  /* Điện thoại: bảng Hàng hóa gọn lại — các cột số (Giá bán, Giá vốn,
+     Tồn kho, HSD) và nút thao tác xích lại gần nhau, nhường chỗ cho
+     Tên hàng và Nhóm hàng (tối đa 3 dòng, thường 1-2 dòng). */
+  #view-products .tbl { min-width: 520px; }
+  #view-products .tbl th, #view-products .tbl td { padding: 6px 4px; }
+  #view-products .tbl td .link-btn { display: block; padding: 2px 0; }
+  /* Ten hang / Nhom hang can cho rong de doc duoc: ten 1-2 dong (toi da 3),
+     nhom 2 dong — anh thumb nho lai 32px de nhuong cho cho chu. */
+  #view-products .tbl td:nth-child(3) { min-width: 160px; }
+  #view-products .tbl td:nth-child(4) { min-width: 78px; }
+  #view-products .tbl .thumb { width: 32px; height: 32px; font-size: 15px; }
+  #view-products .tbl td.num, #view-products .tbl td .link-btn { font-size: 13px; }
+  #view-products .pname, #view-products .pcat {
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #view-products #productCount { font-size: 14px; }
   .tbl-fit th, .tbl-fit td { padding: 8px 6px; font-size: 13px; }
   .tbl-fit td.num, .tbl-fit th.num { white-space: nowrap; }
   /* Điện thoại: ô nhập chữ đủ 16px để iPhone không tự phóng to trang mỗi
