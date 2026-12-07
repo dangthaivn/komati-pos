@@ -455,9 +455,17 @@ select.mini-input { width: auto; }
 .receipt .c { text-align: center; }
 .receipt .r { display: flex; justify-content: space-between; }
 .receipt hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
-.receipt table { width: 100%; font-size: 12px; border-collapse: collapse; }
-.receipt td, .receipt th { padding: 2px 0; text-align: left; }
-.receipt td:last-child, .receipt th:last-child { text-align: right; }
+/* Bảng món trên hóa đơn 80mm (v120): layout cố định + bề rộng từng cột
+   + đệm ngang — trước đây không đệm ngang, không bề rộng cột nên các cột
+   dính liền nhau ("SLGiá", "775.0001.550.000"). Tên món lấy phần còn lại,
+   SL/Giá/TT căn phải như mọi bảng số khác trong app. */
+.receipt table { width: 100%; font-size: 12px; border-collapse: collapse; table-layout: fixed; }
+.receipt td, .receipt th { padding: 2px 3px; text-align: left; }
+.receipt td:first-child, .receipt th:first-child { padding-left: 0; overflow-wrap: break-word; }
+.receipt td:last-child, .receipt th:last-child { padding-right: 0; }
+.receipt td:nth-child(2), .receipt th:nth-child(2) { width: 12%; text-align: right; }
+.receipt td:nth-child(3), .receipt th:nth-child(3) { width: 26%; text-align: right; }
+.receipt td:nth-child(4), .receipt th:nth-child(4) { width: 27%; text-align: right; }
 
 /* Danh sách món trong cửa sổ hóa đơn (v137-dev): lưới 4 cột như bảng trên
    máy tính, các số canh đỉnh hàng thay vì canh giữa (bảng cũ chen 4 cột
