@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v125";
+const APP_VERSION = "v126";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -169,6 +169,10 @@ function enterApp() {
     history.replaceState(null, "", window.location.pathname + window.location.search);
   } else if (window.location.hash === "#onlineOrders") {
     showView("onlineOrders");
+    history.replaceState(null, "", window.location.pathname + window.location.search);
+  } else if (window.location.hash === "#products") {
+    // Mở app từ thông báo thay đổi tồn kho: vào thẳng tab Hàng hóa.
+    showView("products");
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   initPushNotifications();
@@ -1076,6 +1080,7 @@ function openProductForm(p) {
       if (!p) item.createdAt = new Date().toISOString();
       else if (p.createdAt) item.createdAt = p.createdAt;
       await DB.put("products", item);
+      if (p) notifyStockChange(item, p.stock || 0, item.stock || 0, "edit");
       closeModal(); renderProducts();
       notify(`Đã lưu hàng hóa "${item.name}".`);
     } catch (err) {
@@ -1092,6 +1097,45 @@ function openProductForm(p) {
   };
 }
 $("#addProductBtn").addEventListener("click", () => openProductForm(null));
+
+// Ghi sự kiện thay đổi tồn kho để Cloud Function đẩy thông báo về máy
+// Quản trị (Sếp 09/12): chỉ khi số lượng thật sự thay đổi qua Nhập hàng
+// nhanh hoặc Sửa hàng hóa (bán hàng trừ tồn thì không báo). amount =
+// |delta| × giá vốn hiện tại (làm tròn đồng). Thông báo không chặn lưu:
+// ghi lỗi thì chỉ ghi console, hàng đã lưu vẫn giữ nguyên.
+async function notifyStockChange(p, oldStock, newStock, source) {
+  try {
+    if (!p || p.isBundle || !DB.isFirebase()) return;
+    const delta = DB.roundQty((newStock || 0) - (oldStock || 0));
+    if (!delta) return;
+    const cost = Math.round(p.costPrice || 0);
+    const amount = Math.round(Math.abs(delta) * cost);
+    const qty = fmtQty(Math.abs(delta));
+    let kind, body;
+    if (delta < 0 && (newStock || 0) <= 0) {
+      kind = "toZero";
+      body = `${p.name} đã được điều chỉnh về 0, -${fmt(amount)}đ`;
+    } else if (delta > 0) {
+      kind = "increase";
+      body = `${p.name} vừa thay đổi (+${qty} ${p.unit}) (+${fmt(amount)}đ)`;
+    } else {
+      kind = "decrease";
+      body = `${p.name} vừa thay đổi (-${qty} ${p.unit}) (${fmt(amount)}đ)`;
+    }
+    const me = Auth.me() || {};
+    await DB.put("stockChanges", {
+      id: DB.uid("sc"), productId: p.id, code: p.code || "", name: p.name,
+      unit: p.unit || "", oldQty: oldStock || 0, newQty: newStock || 0,
+      deltaQty: delta, costPrice: cost, amount, kind,
+      title: "Hàng hóa thay đổi", body,
+      createdBy: me.username || "", createdByRole: me.role || "",
+      source, createdAt: new Date().toISOString(),
+    });
+    // Gọi function ngay để đẩy trong vài giây (như shop gọi sau khi đặt
+    // đơn); Scheduler mỗi phút cũng quét nên gọi trượt vẫn báo.
+    fetch("https://asia-southeast1-komati-31dc0.cloudfunctions.net/checkNewOrders", { method: "GET" }).catch(() => {});
+  } catch (e) { console.warn("Ghi sự kiện thay đổi tồn kho chưa được:", e); }
+}
 
 function openStockIn(p) {
   // Nhập hàng nhanh 1 lô (v108, bản chính): hàng đầu = Số lượng / Đơn giá /
@@ -1182,9 +1226,11 @@ function openStockIn(p) {
       if (st.lotId === "__new__" && !st.expiry) { notify(`Chọn hạn sử dụng cho lô mới của ${p.name}.`); return; }
     }
     // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập thường.
+    const oldStock = p.stock || 0;
     const lotCode = siApplyStockIn(p, st.qty, st.hasHSD ? (st.expiry || null) : null, st.hasHSD ? (st.lot || "").trim() : "");
     await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: st.qty, cost: st.cost, lotCode: lotCode || "", expiryDate: st.hasHSD ? (st.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
     await DB.put("products", p);
+    notifyStockChange(p, oldStock, p.stock || 0, "stockin");
     DB.logActivity(`Nhập kho ${st.qty} ${p.unit} ${p.name}`, st.qty * st.cost, "📥");
     closeModal(); renderProducts();
   };
