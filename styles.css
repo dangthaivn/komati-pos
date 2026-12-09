@@ -149,6 +149,9 @@ button { cursor: pointer; user-select: none; }
 main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Sổ quỹ: 2 nút Phiếu thu / Phiếu chi nằm sát ô chọn ngày ở bên phải
+   (margin-left auto đẩy cả nhóm nút + ô ngày về phía phải). */
+#view-cashbook .head-actions { margin-left: auto; }
 .period-picker { display: flex; gap: 8px; align-items: center; }
 .period-picker select, .period-picker input[type=date] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
@@ -528,7 +531,8 @@ select.mini-input { width: auto; }
      Tên hàng và Nhóm hàng (tối đa 3 dòng, thường 1-2 dòng). */
   #view-products .tbl { min-width: 520px; }
   #view-products .tbl th, #view-products .tbl td { padding: 6px 4px; }
-  #view-products .tbl td .link-btn { display: block; padding: 2px 0; }
+  #view-products .tbl td .link-btn { display: block; padding: 6px 0; }
+  #view-products .tbl td .link-btn + .link-btn { margin-top: 6px; }
   /* Ten hang / Nhom hang can cho rong de doc duoc: ten 1-2 dong (toi da 3),
      nhom 2 dong — anh thumb nho lai 32px de nhuong cho cho chu. */
   #view-products .tbl td:nth-child(3) { min-width: 160px; }
@@ -540,6 +544,10 @@ select.mini-input { width: auto; }
     overflow: hidden;
   }
   #view-products #productCount { font-size: 14px; }
+  /* Điện thoại: đầu tab Đơn online cho phép xuống dòng để ô chọn thời gian
+     không bóp ô chọn chuông; ô thời gian nằm bên phải ở dòng của nó. */
+  #view-onlineOrders .period-picker { flex-wrap: wrap; }
+  #view-onlineOrders #onlinePeriodSelect { margin-left: auto; }
   .tbl-fit th, .tbl-fit td { padding: 8px 6px; font-size: 13px; }
   .tbl-fit td.num, .tbl-fit th.num { white-space: nowrap; }
   /* Điện thoại: ô nhập chữ đủ 16px để iPhone không tự phóng to trang mỗi
@@ -728,12 +736,13 @@ select.mini-input { width: auto; }
 .online-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
 .online-filters { display: flex; gap: 8px; flex-wrap: nowrap; margin-bottom: 14px; justify-content: space-between; align-items: center; }
 .online-filters-left { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; flex: none; }
-.online-filters .online-date-select { flex: 1; min-width: 0; }
 .online-filters .chip, .online-filters .btn { flex: none; }
 /* Dòng 1 tab Đơn online (v130-dev): icon làm mới + ô chọn chuông + nút thử
    chuông nằm 1 dòng, cao bằng nhau; ô chọn chuông co giãn theo chiều rộng còn lại. */
 #view-onlineOrders .period-picker { flex-wrap: nowrap; align-items: stretch; }
 #view-onlineOrders .period-picker .online-date-select { flex: 1; min-width: 0; }
+/* Ô chọn thời gian tab Đơn online: gọn, không giãn như ô chọn chuông. */
+#view-onlineOrders #onlinePeriodSelect { flex: none; }
 #view-onlineOrders .period-picker .btn { display: inline-flex; align-items: center; justify-content: center; }
 .online-icon-btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
 /* Nút "Mở trang bán hàng" cho nhân viên ở tab Đơn online (v104):

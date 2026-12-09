@@ -85,6 +85,7 @@
         <div class="period-picker">
           <select id="periodSelect">
             <option value="today" selected>Hôm nay</option>
+            <option value="yesterday">Hôm qua</option>
             <option value="week">Tuần này</option>
             <option value="month">Tháng này</option>
             <option value="custom">Ngày tùy chọn</option>
@@ -168,6 +169,7 @@
         <div class="period-picker">
           <select id="orderPeriodSelect">
             <option value="today" selected>Hôm nay</option>
+            <option value="yesterday">Hôm qua</option>
             <option value="week">Tuần này</option>
             <option value="month">Tháng này</option>
             <option value="custom">Ngày tùy chọn</option>
@@ -205,6 +207,14 @@
             <option value="loudlong">To, dài (2 tiếng ×4)</option>
           </select>
           <button id="onlineTestBellBtn" class="btn btn-outline" type="button" title="Phát thử chuông báo đơn mới">🔔 Thử chuông</button>
+          <select id="onlinePeriodSelect" aria-label="Lọc đơn online theo thời gian">
+            <option value="today" selected>Hôm nay</option>
+            <option value="yesterday">Hôm qua</option>
+            <option value="week">Tuần này</option>
+            <option value="month">Tháng này</option>
+            <option value="custom">Ngày tùy chọn</option>
+          </select>
+          <input id="onlinePeriodDate" type="date" hidden>
           <a id="onlineShopLinkBtn" class="btn btn-outline" href="./shop/" target="_blank" rel="noopener" title="Mở trang bán hàng cho khách" style="display:none">🌐 <span class="online-shop-label">Mở trang bán hàng</span></a>
         </div>
       </div>

@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v124";
+const APP_VERSION = "v125";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -55,6 +55,24 @@ function openModal(html, wide = false) {
 }
 function closeModal() { document.body.classList.remove("modal-open"); $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+// Con trỏ gõ bàn phím luôn nằm ở cuối nội dung khi bấm vào ô đã có giá trị
+// (Sếp 09/12 — ảnh Sửa hàng hóa: con trỏ nằm ở đầu mã "SP0210"). Ô trống
+// thì con trỏ ở đầu như mặc định; ô đã có giá trị thì con trỏ phải ở cuối
+// đúng theo nội dung/số đã có. Chỉ áp dụng cho ô chữ (text/search/tel/url/
+// password) và ô ghi chú dài; ô ngày, ô số, checkbox... giữ nguyên.
+// setTimeout(0) để thắng vị trí con trỏ mặc định của trình duyệt khi bấm chuột.
+document.addEventListener("focusin", (e) => {
+  const el = e.target;
+  if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+  if (el.tagName === "INPUT") {
+    const t = (el.type || "text").toLowerCase();
+    if (!["text", "search", "tel", "url", "password"].includes(t)) return;
+  }
+  if (!el.value) return;
+  setTimeout(() => {
+    try { el.setSelectionRange(el.value.length, el.value.length); } catch (err) { /* ô không cho đặt vùng chọn */ }
+  }, 0);
+});
 function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
   return new Promise((resolve) => {
     const card = openModal(`<h3>${esc(title)}</h3><p style="color:#475569;line-height:1.5">${esc(text)}</p>
@@ -330,6 +348,7 @@ function periodRange(kind, customDate) {
   const now = new Date();
   const start = new Date(now), end = new Date(now);
   if (kind === "today") { /* mặc định hôm nay */ }
+  else if (kind === "yesterday") { start.setDate(now.getDate() - 1); end.setDate(now.getDate() - 1); }
   else if (kind === "week") { const dow = (now.getDay() + 6) % 7; start.setDate(now.getDate() - dow); }
   else if (kind === "month") { start.setDate(1); }
   else if (kind === "custom" && customDate) { start.setTime(new Date(customDate).getTime()); end.setTime(new Date(customDate).getTime()); }
@@ -1926,7 +1945,7 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
 let onlineOrdersCache = [];
 let onlineFilter = "all"; // luôn "all" từ v123: 4 chip lọc theo trạng thái đã bỏ,
 // danh sách chỉ còn lọc theo ngày (onlineDateFilter). Giữ biến cho tương thích.
-let onlineDateFilter = "all"; // all | today | yesterday | 7days | 30days
+let onlineDateFilter = "today"; // today | yesterday | week | month | custom (chung 5 lua chon voi tab Tong quan / Don hang, mac dinh Hom nay)
 let onlineSelected = new Set(); // id các đơn online đã tích chọn (để xóa hàng loạt)
 async function fetchOnlineOrders() {
   if (!DB.isFirebase()) return [];
@@ -1949,20 +1968,15 @@ function onlineIsToday(o) {
   const n = new Date();
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
 }
-// Đơn có nằm trong khoảng ngày đã chọn ở dropdown lọc không (v123).
-// So theo NGÀY địa phương (qua dstr "YYYY-MM-DD"), không theo giờ:
-// "7 ngày qua" = hôm nay + 6 ngày trước; "30 ngày qua" = hôm nay + 29 ngày trước.
+// Đơn có nằm trong khoảng ngày đã chọn ở ô thời gian đầu tab không.
+// Dùng chung periodRange() với tab Tổng quan / Đơn hàng (Hôm nay, Hôm qua,
+// Tuần này, Tháng này, Ngày tùy chọn); so theo NGÀY địa phương (dstr).
 function onlineInDateRange(o) {
-  if (onlineDateFilter === "all") return true;
   const d = onlineOrderDate(o);
   if (!d) return false;
-  const ds = dstr(d);
-  const now = new Date();
-  if (onlineDateFilter === "today") return ds === dstr(now);
-  if (onlineDateFilter === "yesterday") { const y = new Date(now); y.setDate(now.getDate() - 1); return ds === dstr(y); }
-  if (onlineDateFilter === "7days") { const from = new Date(now); from.setDate(now.getDate() - 6); return ds >= dstr(from) && ds <= dstr(now); }
-  if (onlineDateFilter === "30days") { const from = new Date(now); from.setDate(now.getDate() - 29); return ds >= dstr(from) && ds <= dstr(now); }
-  return true;
+  const pd = $("#onlinePeriodDate");
+  const { from, to } = periodRange(onlineDateFilter, pd ? pd.value : "");
+  return inRange(dstr(d), from, to);
 }
 // Số lượng thực tế sau khi cân (chưa cân thì = số khách đặt).
 function onlineActualQty(it) {
@@ -2087,17 +2101,16 @@ function renderOnlineFilters(list) {
   // Đã hủy") — thông tin đó đã có ở 4 ô thống kê lớn phía trên. Chỉ giữ ô
   // "Tất cả đơn", số đếm = số đơn trong khoảng ngày đã chọn ở dropdown.
   const inRange = list.filter((o) => onlineInDateRange(o));
-  const dateOpts = [["all", "Tất cả"], ["today", "Hôm nay"], ["yesterday", "Hôm qua"], ["7days", "7 ngày qua"], ["30days", "30 ngày qua"]];
+  // Ô chọn thời gian đã chuyển lên đầu tab (cạnh ô chọn chuông, gọn + bên
+  // phải như tab Tổng quan) — ở đây chỉ còn chip đếm + nút Xóa đơn.
   el.innerHTML = `<div class="online-filters-left">
       <span class="chip active">Tất cả đơn <b>${inRange.length}</b></span>
       ${isAdminUser() ? `<button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>🗑️ Xóa đơn</button>` : ""}
-    </div>
-    <select id="onlineDateFilter" class="online-date-select" aria-label="Lọc đơn online theo ngày">
-      ${dateOpts.map(([v, label]) => `<option value="${v}"${onlineDateFilter === v ? " selected" : ""}>${label}</option>`).join("")}
-    </select>`;
+    </div>`;
   updateOnlineDeleteBtn();
-  const sel = $("#onlineDateFilter");
-  if (sel) sel.onchange = () => { onlineDateFilter = sel.value; renderOnlineOrders(); };
+  // Đồng bộ ô chọn thời gian ở đầu tab với bộ lọc đang dùng.
+  const ps = $("#onlinePeriodSelect");
+  if (ps) { ps.value = onlineDateFilter; const pd = $("#onlinePeriodDate"); if (pd) pd.hidden = onlineDateFilter !== "custom"; }
   const delBtn = $("#onlineBulkDeleteBtn");
   if (delBtn) delBtn.onclick = () => deleteSelectedOnlineOrders();
 }
@@ -2968,6 +2981,15 @@ function renderShopCatList(db) {
 
 
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
+// Ô chọn thời gian tab Đơn online (chung 5 lựa chọn với tab Tổng quan /
+// Đơn hàng, mặc định Hôm nay): đổi thì lọc lại danh sách; "Ngày tùy chọn"
+// thì hiện ô chọn ngày.
+$("#onlinePeriodSelect").addEventListener("change", (e) => {
+  onlineDateFilter = e.target.value;
+  $("#onlinePeriodDate").hidden = onlineDateFilter !== "custom";
+  renderOnlineOrders();
+});
+$("#onlinePeriodDate").addEventListener("change", () => renderOnlineOrders());
 // Thử chuông báo đơn mới (hướng dẫn nhân viên): bấm là phát ngay vì đây
 // là thao tác của người dùng nên AudioContext được phép phát tiếng.
 $("#onlineTestBellBtn").addEventListener("click", () => { playNewOrderSound(); notify("Đã phát thử chuông báo đơn mới."); });
