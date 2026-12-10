@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v130";
+const APP_VERSION = "v131";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -821,7 +821,10 @@ function compressImageFile(file) {
     img.src = url;
   });
 }
-function openProductForm(p) {
+function openProductForm(p, opts) {
+  // opts.code: điền sẵn mã (mở từ phiếu nhập khi quét mã chưa có);
+  // opts.onSaved/onCancel: quay lại phiếu nhập sau khi lưu/hủy (v131).
+  opts = opts || {};
   const card = openModal(productFormHTML(p), true);
   let imageData = p?.image || "";
   // Xem trước ảnh + nút ✕ để xóa ảnh (tải nhầm thì bấm ✕ rồi chọn ảnh
@@ -998,9 +1001,11 @@ function openProductForm(p) {
     $("#pfDupWarn", card).innerHTML = dup ? `<div class="alert alert-warn">Mã <b>${esc(codeInput.value.trim())}</b> đã có mặt hàng: <b>${esc(dup.name)}</b> — giá bán ${fmt(dup.price)}đ, tồn ${DB.roundQty(dup.stock)} ${esc(dup.unit)}.<br>Quét mã vạch trùng sẽ hiện mặt hàng đã lưu, không tạo trùng.</div>
     <div style="margin-top:8px"><button type="button" class="btn btn-outline" id="pfOpenDup">Mở mặt hàng này</button></div>` : "";
     const b = $("#pfOpenDup", card);
-    if (b) b.onclick = () => { closeModal(); openProductForm(dup); };
+    if (b) b.onclick = () => { closeModal(); openProductForm(dup, opts); };
   };
   codeInput.addEventListener("change", showCodeDup);
+  // Điền sẵn mã vừa quét (mở từ phiếu nhập): hiện cảnh báo ngay nếu mã đã có.
+  if (opts.code) { codeInput.value = opts.code; codeInput.dispatchEvent(new Event("change")); }
   $("#productImageBtn", card).onclick = () => $("#productImageInput", card).click();
   $("#productImageInput", card).onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -1026,7 +1031,7 @@ function openProductForm(p) {
     sel.innerHTML += `<option value="${cat.id}" selected>${esc(cat.name)}</option>`;
     sel.value = cat.id;
   };
-  $("#pfCancel", card).onclick = () => closeModal();
+  $("#pfCancel", card).onclick = () => { closeModal(); if (opts.onCancel) opts.onCancel(); };
   // Chặn bấm Lưu 2 lần: nút Lưu + Hủy bị khóa và hiện "Đang lưu…" trong
   // lúc ghi Firestore (1-3 giây). Trước đây nút vẫn bấm được nên mỗi lần
   // bấm lại tạo thêm 1 mặt hàng mới (mã tự sinh khác nhau nên không bị
@@ -1120,6 +1125,7 @@ function openProductForm(p) {
       else if ((item.stock || 0) > 0) notifyStockChange(item, 0, item.stock || 0, "create");
       closeModal(); renderProducts();
       notify(`Đã lưu hàng hóa "${item.name}".`);
+      if (opts.onSaved) opts.onSaved(item);
     } catch (err) {
       // Lưu dở: mở nút lại để thử lại, form vẫn còn. Ghi rõ lỗi thật ra
       // console và hiện luôn trong thông báo để biết là lỗi mạng, lỗi
@@ -1385,13 +1391,18 @@ function siValidateLine(p, l) {
   return "";
 }
 
-function openStockInVoucher() {
+function openStockInVoucher(restore) {
   const db = DB.get();
-  const lines = []; // {productId, unit, qty, cost, expiry}
+  // Mở lại phiếu đang nhập dở sau khi tạo mới hàng hóa (v131): giữ
+  // nguyên các dòng đã nhập + ghi chú, thêm mặt hàng vừa tạo vào phiếu.
+  const lines = (restore && restore.lines ? restore.lines.map((l) => ({ ...l })) : []); // {productId, unit, qty, cost, expiry}
   // Gợi ý đơn vị đã dùng trong cửa hàng cho ô đơn vị (gõ tay vẫn được).
   const unitOptions = [...new Set(db.products.map((p) => String(p.unit || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const card = openModal(`<h3>📥 Nhập hàng — Phiếu nhập mới</h3>
-    <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="width:100%">
+    <div style="display:flex;gap:8px">
+      <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="flex:1;min-width:0">
+      <button type="button" class="btn btn-outline" id="siCreateProduct" style="flex:0 0 auto;white-space:nowrap">+ Tạo mới</button>
+    </div>
     <datalist id="siUnitList">${unitOptions.map((u) => `<option value="${esc(u)}">`).join("")}</datalist>
     <div id="siResults"></div>
     <div style="margin-top:12px">
@@ -1472,6 +1483,24 @@ function openStockInVoucher() {
     resultsEl.innerHTML = "";
     searchEl.focus();
   }
+  // Nút + Tạo mới (v131): quét mã không có mặt hàng thì tạo mới ngay
+  // trong phiếu. Chỉ điền sẵn mã khi ô tìm kiếm có chữ mà không khớp mặt
+  // hàng nào (đúng trường hợp "quét mã không có"); gõ tên để tìm thì để
+  // trống mã cho admin tự nhập. Phiếu đang nhập dở được giữ lại: lưu hay
+  // hủy form tạo mới đều quay lại phiếu cũ, mặt hàng vừa tạo (nếu có)
+  // tự thêm vào phiếu.
+  $("#siCreateProduct", card).onclick = () => {
+    const q = searchEl.value.trim();
+    const code = q && siSearchProducts(DB.get().products, q).length === 0 ? q : "";
+    const draftLines = lines.map((l) => ({ ...l }));
+    const draftNote = $("#siNote", card).value;
+    const backToVoucher = (item) => openStockInVoucher({
+      lines: draftLines,
+      note: draftNote,
+      addProductId: item && !item.isBundle ? item.id : null,
+    });
+    openProductForm(null, { code, onSaved: backToVoucher, onCancel: () => backToVoucher(null) });
+  };
   searchEl.addEventListener("input", () => {
     const hits = siSearchProducts(DB.get().products, searchEl.value);
     resultsEl.innerHTML = hits.map((p) => `<button type="button" class="si-result" data-id="${p.id}">
@@ -1611,6 +1640,16 @@ function openStockInVoucher() {
       notify("Lưu phiếu chưa xong, kiểm tra mạng rồi bấm Lưu lại.");
     }
   };
+  // Mở lại phiếu đang nhập dở (v131): vẽ lại các dòng đã có, giữ ghi
+  // chú, thêm mặt hàng vừa tạo lên đầu phiếu.
+  if (restore) {
+    if (restore.note) $("#siNote", card).value = restore.note;
+    renderList();
+    if (restore.addProductId) {
+      const np = findProduct(restore.addProductId);
+      if (np) addLine(np);
+    }
+  }
   searchEl.focus();
 }
 $("#stockInVoucherBtn").addEventListener("click", () => openStockInVoucher());
