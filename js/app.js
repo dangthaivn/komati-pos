@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v126";
+const APP_VERSION = "v127";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -732,7 +732,7 @@ function productFormHTML(p) {
     <div class="form-row">
       <label>Mã hàng<input name="code" type="text" value="${esc(p?.code || "")}" placeholder="Để trống để tự sinh"></label>
       <label>Nhóm hàng
-        <span style="display:flex;gap:6px"><select name="categoryId" style="flex:1">${db.categories.map((c) => `<option value="${c.id}" ${p?.categoryId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <span style="display:flex;gap:6px"><select name="categoryId" style="flex:1"><option value="" ${!p?.categoryId ? "selected" : ""}>— Chọn nhóm hàng —</option>${db.categories.map((c) => `<option value="${c.id}" ${p?.categoryId === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
         <button type="button" class="btn btn-outline" id="addCategoryBtn" title="Thêm nhóm mới">+</button></span>
       </label>
     </div>
@@ -1032,6 +1032,9 @@ function openProductForm(p) {
       const pendQty = parseFloat($("#pfLotQty", card).value) || 0;
       if ((pendCode || pendExp) && pendQty <= 0) { notify("Chưa thêm số lượng lô."); return; }
     }
+    // Tạo mới: ô Nhóm hàng để trống, chưa chọn thì không lưu được (10/12).
+    // Combo thì nhóm tự về "Combo - đóng gói" nên không cần chọn.
+    if (fd.get("isBundle") !== "on" && !fd.get("categoryId")) { notify("Chưa nhập nhóm hàng."); return; }
     pfSaving = true;
     const saveBtn = card.querySelector('#productForm button[type="submit"]');
     const cancelBtn = $("#pfCancel", card);
