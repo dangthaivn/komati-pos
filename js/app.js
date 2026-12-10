@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v127";
+const APP_VERSION = "v128";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -862,21 +862,29 @@ function openProductForm(p) {
     card.querySelectorAll(".pu-factor").forEach((inp) => { inp.step = s; });
   }
   if (unitInput) unitInput.addEventListener("input", syncQtySteps);
-  // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền (tiền tự nhân) ---
-  let formUnits = (p?.units || []).map((u) => ({ ...u }));
+  // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền ---
+  // Số tiền là ước lượng = giá bán × SL, admin sửa tay được (10/12).
+  // Hàng đã lưu mà số tiền khác ước lượng thì coi là đã sửa tay trước
+  // đó nên app không tự tính lại nữa.
+  let formUnits = (p?.units || []).map((u) => ({
+    ...u,
+    manual: u.price != null && u.price > 0 && Math.round(u.price) !== Math.round((p?.price || 0) * (parseFloat(u.factor) || 0)),
+  }));
   const basePrice = () => readMoneyField(card.querySelector('[name="price"]'));
   function drawUnits() {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
       <input type="text" class="pu-name" data-i="${i}" placeholder="Tên gọi (VD: Thùng)" value="${esc(u.name)}">
       <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="any" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
-      <input type="text" class="pu-price" data-i="${i}" readonly value="${fmt(Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
+      <input type="text" class="pu-price" data-i="${i}" inputmode="numeric" value="${fmt(u.price != null ? Math.round(u.price) : Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
       <button type="button" class="btn btn-ghost btn-sm" data-unitrm="${i}" style="color:var(--red)">✕</button>
     </div>`).join("") || `<p class="muted">Chưa có đơn vị phụ.</p>`;
   }
   function syncUnitPrices() {
-    // Giá đơn vị phụ = giá bán × số lượng (tự nhân).
+    // Giá đơn vị phụ = giá bán × số lượng (ước lượng tự nhân). Hàng nào
+    // admin đã sửa tay thì giữ nguyên số của admin, không tính lại.
     formUnits.forEach((u, i) => {
+      if (u.manual) return;
       const price = Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0));
       u.price = price;
       const inp = card.querySelector(`.pu-price[data-i="${i}"]`);
@@ -920,10 +928,19 @@ function openProductForm(p) {
   $("#pfUnits", card).addEventListener("input", (e) => {
     const nm = e.target.closest(".pu-name");
     if (nm) { formUnits[+nm.dataset.i].name = nm.value; return; }
+    const pr = e.target.closest(".pu-price");
+    if (pr) {
+      const u = formUnits[+pr.dataset.i];
+      fmtMoneyField(pr); // gõ 80000 → hiện "80.000"
+      u.price = readMoneyField(pr);
+      u.manual = true; // đã sửa tay: app không tự tính lại nữa
+      return;
+    }
     const fc = e.target.closest(".pu-factor");
     if (fc) {
       const u = formUnits[+fc.dataset.i];
       u.factor = parseFloat(fc.value) || 0;
+      if (u.manual) return; // số tiền đã sửa tay thì đổi SL cũng không tính lại
       const price = Math.round((basePrice() || 0) * u.factor);
       u.price = price;
       const inp = card.querySelector(`.pu-price[data-i="${fc.dataset.i}"]`);
@@ -1010,8 +1027,9 @@ function openProductForm(p) {
     const units = formUnits.filter((u) => (u.name || "").trim()).map((u) => ({
       name: u.name.trim(),
       factor: parseFloat(u.factor) || 1,
-      // Số tiền đơn vị phụ tự nhân theo giá bán × số lượng.
-      price: Math.round(baseP * (parseFloat(u.factor) || 0)),
+      // Số tiền đơn vị phụ là ước lượng (giá bán × SL); admin sửa tay
+      // thì lấy số đã sửa, xóa trống ô tiền thì tính lại ước lượng.
+      price: (u.manual && u.price > 0) ? Math.round(u.price) : Math.round(baseP * (parseFloat(u.factor) || 0)),
     }));
     const db = DB.get();
     let code = (fd.get("code") || "").trim();
