@@ -57,6 +57,8 @@
         <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
         <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
         <button class="nav-tab" data-view="onlineOrders" type="button">Đơn online <span id="onlineBadge" class="badge badge-red onlineBadge" hidden>0</span></button>
+        <button class="nav-tab" data-view="preOrders" type="button">Đơn đặt hàng</button>
+        <button class="nav-tab" data-view="chat" type="button">💬 Chat KOMATI</button>
         <button class="nav-tab" data-view="shopSettings" type="button">Cài đặt Website</button>
         <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
         <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
@@ -223,6 +225,74 @@
       <div class="online-filters" id="onlineFilters"></div>
       <div id="onlineList"></div>
       <div id="onlineEmpty" class="empty-state" hidden>Chưa có đơn online nào.</div>
+    </section>
+
+    <!-- ===== ĐƠN ĐẶT HÀNG (khách đặt trước, giao theo ngày hẹn) ===== -->
+    <section id="view-preOrders" class="view" hidden>
+      <div class="page-head">
+        <h2>Đơn đặt hàng</h2>
+        <div class="period-picker">
+          <label class="muted" for="preMonthSelect">Tháng</label>
+          <input id="preMonthSelect" type="month" aria-label="Chọn tháng xem đơn đặt hàng">
+        </div>
+      </div>
+      <p class="muted">Khách đặt trước, giao theo ngày hẹn. Đơn giao hôm nay / ngày mai được tô sáng để nhân viên không sót.</p>
+      <div class="pre-top">
+        <div class="card">
+          <div class="card-head"><h3>Thêm đơn mới</h3></div>
+          <form id="preForm" autocomplete="off">
+            <label>Tên khách hàng<input id="preName" type="text" required placeholder="VD: Chị Lan"></label>
+            <label>Số điện thoại<input id="prePhone" type="tel" placeholder="VD: 0905..."></label>
+            <div class="pre-item-picker">
+              <label>Thêm món<input id="preItemSearch" type="search" placeholder="Tìm theo mã, tên hàng…" autocomplete="off"></label>
+              <div id="preItemResults" class="pre-search-results" hidden></div>
+            </div>
+            <div id="preItems" class="pre-items"></div>
+            <div class="pre-total-row"><span>Tạm tính</span><b id="preTotal">0đ</b></div>
+            <div class="pre-form-grid">
+              <label>Ngày giao<input id="preDate" type="date" required></label>
+              <label>Giờ giao<span class="pre-time-row"><select id="preTimeHour" aria-label="Giờ giao"></select><span class="pre-time-sep" aria-hidden="true">:</span><select id="preTimeMin" aria-label="Phút giao"></select></span></label>
+            </div>
+            <label>Tiền cọc<input id="preDeposit" type="text" inputmode="numeric" value="0"></label>
+            <label>Ghi chú<textarea id="preNote" rows="2" placeholder="VD: Giao buổi chiều, gọi trước 30 phút"></textarea></label>
+            <div class="modal-actions" style="margin-top:12px"><button class="btn btn-primary" type="submit">Lưu đơn đặt hàng</button></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Lịch giao hàng <span id="preCalLabel" class="muted"></span></h3>
+            <span><button id="preCalPrev" class="btn btn-outline btn-sm" type="button">‹ Tháng trước</button>
+            <button id="preCalNext" class="btn btn-outline btn-sm" type="button">Tháng sau ›</button></span>
+          </div>
+          <div id="preCalendar"></div>
+          <div id="preDayDetail" class="pre-day-detail" hidden></div>
+        </div>
+      </div>
+      <div class="card table-card" style="margin-top:12px">
+        <div class="card-head"><h3>Danh sách đơn trong tháng <span id="preListLabel" class="muted"></span></h3></div>
+        <table class="tbl" id="preTbl">
+          <colgroup><col style="width:15%"><col style="width:14%"><col style="width:22%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:15%"></colgroup>
+          <thead><tr><th>Khách hàng</th><th>Ngày giao</th><th>Món hàng</th><th class="num po-money">Tổng tiền</th><th class="num po-money">Cọc</th><th class="num po-money">Còn lại</th><th>Trạng thái</th><th></th></tr></thead>
+          <tbody id="preTable"></tbody>
+        </table>
+        <div id="preEmpty" class="empty-state" hidden>Chưa có đơn đặt hàng nào trong tháng này.</div>
+      </div>
+    </section>
+
+    <!-- ===== CHAT KOMATI (nhóm chat nội bộ + Trợ lý KOMATI, v157-dev) ===== -->
+    <section id="view-chat" class="view" hidden>
+      <div class="page-head">
+        <h2>Chat KOMATI</h2>
+        <span class="muted">Nhóm chat nội bộ — bàn giao ca, trao đổi công việc</span>
+      </div>
+      <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
+      <div class="card chat-card">
+        <div id="chatList" class="chat-list"></div>
+        <form id="chatForm" class="chat-form" autocomplete="off">
+          <div id="chatMentionList" class="chat-mention-list" hidden></div>
+          <input id="chatInput" type="text" placeholder="Nhắn cho cả nhóm…" maxlength="1000" aria-label="Nhập tin nhắn">
+          <button class="btn btn-primary" type="submit">Gửi</button>
+        </form>
+      </div>
     </section>
 
     <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
@@ -493,6 +563,13 @@
 <!-- Thông báo nhỏ giữa màn hình (thay cho alert() của trình duyệt) -->
 <div id="toast" class="toast" hidden>
   <div class="toast-card"><p id="toastMsg"></p><button id="toastOk" class="btn btn-primary" type="button">OK</button></div>
+</div>
+
+<!-- Banner nhắc đơn đặt hàng trước 1 ngày / 1 giờ (v154-dev): kêu chuông
+     5 giây, không ai xác nhận thì nhắc lại sau 10 giây tới khi xác nhận. -->
+<div id="preRemindBanner" class="pre-remind-banner" hidden>
+  <div class="pre-remind-body"><div class="pre-remind-title" id="preRemindTitle">🔔 Nhắc đơn đặt hàng</div><div class="pre-remind-text" id="preRemindText"></div></div>
+  <button id="preRemindConfirm" class="btn btn-primary" type="button">Đã xác nhận</button>
 </div>
 
 <!-- ============ HÓA ĐƠN IN 80mm (chỉ hiện khi in) ============ -->
