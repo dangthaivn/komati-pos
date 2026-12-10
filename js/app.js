@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v131";
+const APP_VERSION = "v132";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -164,7 +164,6 @@ function enterApp() {
   refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
   startOnlineOrderListener(); // nghe đơn online mới theo thời gian thực.
   startPreOrderReminders(); // nhắc đơn đặt hàng trước 1 ngày / 1 giờ.
-  startChat(); // chat nhóm nội bộ + Trợ lý KOMATI.
   // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng / Đơn online.
   if (window.location.hash === "#orders") {
     showView("orders");
@@ -179,10 +178,6 @@ function enterApp() {
   } else if (window.location.hash === "#preOrders") {
     // Mở app từ thông báo nhắc đơn đặt hàng: vào thẳng tab Đơn đặt hàng.
     showView("preOrders");
-    history.replaceState(null, "", window.location.pathname + window.location.search);
-  } else if (window.location.hash === "#chat") {
-    // Mở app từ thông báo bị @ trong chat: vào thẳng tab Chat KOMATI.
-    showView("chat");
     history.replaceState(null, "", window.location.pathname + window.location.search);
   }
   initPushNotifications();
@@ -239,14 +234,13 @@ async function initPushNotifications() {
         if (currentView === "orders") renderOrders();
         else if (currentView === "dashboard") renderDashboard();
         else if (currentView === "preOrders") renderPreOrders();
-        else if (currentView === "chat") renderChat();
       } catch (e) { /* dữ liệu cũ vẫn hiện, Sếp bấm Làm mới là được */ }
     });
   } catch (e) { console.warn("Không bật được thông báo đẩy:", e); }
 }
 $("#logoutBtn").addEventListener("click", () => { Auth.logout(); location.reload(); });
 function applyPermissions() {
-  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", chat: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   $$(".nav-tab, .bn-tab").forEach((b) => {
     const v = b.dataset.view;
     if (v === "more") return;
@@ -257,13 +251,13 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", chat: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, chat: renderChat, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -272,11 +266,11 @@ $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
 function openMoreMenu() {
-  // Thứ tự trong menu Khác (v130-dev, thêm Chat KOMATI v157-dev):
-  // Khách hàng - Nhân viên - Đơn đặt hàng - Chat KOMATI - In ấn -
+  // Thứ tự trong menu Khác (v132: đã gỡ Chat KOMATI khỏi bản chính):
+  // Khách hàng - Nhân viên - Đơn đặt hàng - In ấn -
   // Cài đặt Website - Đăng xuất - Kiểm tra bản mới - Đóng. (Đơn online +
   // Sổ quỹ đã ra thanh dưới nên không còn ở đây.)
-  const items = [["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["preOrders", "📅 Đơn đặt hàng", "orders"], ["chat", "💬 Chat KOMATI", "orders"], ["print", "🖨️ In ấn"], ["shopSettings", "Cài đặt Website", "shopSettings"]];
+  const items = [["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["preOrders", "📅 Đơn đặt hàng", "orders"], ["print", "🖨️ In ấn"], ["shopSettings", "Cài đặt Website", "shopSettings"]];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
     ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
     <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAGFklEQVR4nO2dyYscVRjAf73M9ERlNFESxXgQTEJEk2iMJ8UoahYVIcnFKAgu8aIg3vwPBD148KB4EcUluAdUFEFQVGJwNA4ZXCIGIy6ghMmMzjjT3eXhex9V09bM9Db1vap5Pyi6U1tev9/b66ukFEXRMDANlAhkSQQMVZHMnzFOzLKlTCj5lpTK1ilY7gQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxlStE9BHkr+liQQ+RUZpaZsiCain7Cu7LWrZvKEIAkpIJj8ErAO+AI4Cx4FJpDYkqbhrIuKaYkYpiqIa8K9lInqgAjSAPcDrLcd+AcaAL4EjwChwgvSaogWxyf+FLSW1vNeAMiJgrfucAQYRMWvddrM7dwb4CRFxBBEzBvzGXClaOzLBJwFamjtBM2rWXT/gvs8CQy3nDgIb3LbP7TsN/AB8jUj5HPiGDCX4JKDTzE+iAcZV4DPgbuAKYCtwFXApcFHKdcPunK3AvUim3wm8THcFomN8EFBCSucTwHVIG5w2PymRHskdAauQzNJMO+G2N905ZwKXAJuBbcCVSE04N3GfKWAFsBsRkEnUuLUAzbBrgAd7vJe24zoqqhCPdP5GRkZHgefdeecBG4EtwD3A5e78TN+VsBagnIWIqCO1odfS12z51NqjNasB/Al84rYLEBF6bmb4IkCbjzLwB/Cw27dQZ9h019SBXcB9C9xfJ2DJIaY2fQ3gjO6T3hu+CEiW1NPAwQ6vPwe4v8NrIuJal+XYfw6+CEhSAWrEtaK15CoRkv460snmEl8ERC3fG0ima8daJl1CKXFuLvFlOVpLep24L2gCVwM73HdfCktfsRagJf9XpDRXgb+Qmexm4B3gXeAmRE7hJFgLaCIZP4LMQJ8C7kLa9PeQsXoTOISs6RROgrUAiGvBS8iS8nfAP8AjxH3AIPA2BZTggwClgmSspukV4A7i/qCQErIWUEYyLm0rJc4pI6uZrwH7E8dVwg5EwkCGaV8SshagQ8t2tml3zUHgRuAUMuSsAW8BO5EFNJ9qccdkVY21GTkAbEdGOe1mXAWYQASsQuSohD3IKCm3zVHWArYj7Xq3RIiQJtL8HAKuB8Z7TJ8ZWVfffq00RkjaJ5AH75U+3TdzsqoBulTwBvAz0pa3K7+KlPB9wCak+RpAmqRdwFfAtf1MbJZkLeBVt3XKTmReoJk/jmT+YURkWqRDLsi689KYnHYYQEY5+4EXiSdsE8hjw8PIUHU69eqckLWAhR5yqxytLVPAXuAF4qiHKeBW5MG7LkXnGp/G0K0PR/YiD8f1ydc0cBvwMQXJfPBDgDZJB4DnkFXQIeBJ4pnuDHA78BEFynywn8BoVMQ24Bm3bwsSNrIb+AA4H2l2PqRgmQ/2ApQ1xHGZw0i6RoFbEAHvU8DMB38E6LxAYz01OGvEHc/1UHMhfBFQavmuM1vtA+abuGn6fejLusIXAUkaxOHyi5V6PT65dMlZWnwRoCU4As5Ggqz0ceV8YSl6XQO4wZ3XzVrTfDGnmeCLAB0N1YHVwLNd3GOxp2Slli1KfM528ff1BV8EjCMS+rWqqf2I1iwdYbWGOTaQCOnVzBWSGdYCNP7zU+Ax4vD05HtcaWigrQZmrWFu/H9aqa4hb8xsAC5z20bgYmAlMtnrZyFoC2sBEGfWoz3c4wHg6cSfVwLrkQzehLygsQ64EBGRhu4/1UM6OsYHAYo+6eoEnZxpqa0j0XTfIzFF7TKJPKcYAR4nrllLjk8CuvnBGnZeddfPIiV5vnDzJhL+fhw4hrwPdgz4EXlZL/MYU58EdIP2ESeRWrAicWzC7f8WyehR9/2kO5aG1sLMOuK8vycMc1/UXo+8hjSGlPLfSc/M5Gzb8i36WhEELEZyROXbP1eQ+xe1kyR/S3L2nEln2i1FEpDL1dLcriIWhSDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAGP3/VQI2RFXisGyz13SWKREw9B8vn2BSHyT9WQAAAABJRU5ErkJggg==" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
@@ -3829,276 +3823,6 @@ function startPreOrderReminders() {
   startPreOrderListener();
   preCheckReminders(); // quét ngay khi vào app (đơn tạo lúc app chưa mở vẫn nhắc)
   preRemindTimer = setInterval(preCheckReminders, 60 * 1000);
-}
-
-/* ---------- CHAT KOMATI (nhóm chat nội bộ + Trợ lý KOMATI, v157-dev) ---------- */
-// Tin nhắn lưu chung cho cả cửa hàng (collection chatMessages): ca sau vào
-// vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI là bot theo quy tắc
-// (KHÔNG dùng AI/LLM, không cần key, không tốn phí): tự đăng tóm tắt đơn
-// giao hôm nay + cảnh báo hàng sắp hết hạn, mỗi loại 1 lần/ngày, nội dung
-// lấy từ dữ liệu thật trong app (preOrders + hàm expiringProducts()).
-const CHAT_LIMIT = 200; // chỉ hiển thị + giữ khoảng 200 tin mới nhất
-const CHAT_BOT_ID = "bot";
-const CHAT_BOT_NAME = "Trợ lý KOMATI";
-const CHAT_BOT_ROLE = "Trợ lý";
-let chatUnsub = null;
-let chatListSig = ""; // id:createdAt của danh sách đang hiển thị
-let chatBotTimer = null;
-let chatBotPostedToday = { summary: "", expiry: "" }; // chống đăng trùng trong phiên
-function chatMessagesAll() {
-  const list = (DB.get().chatMessages || []).slice();
-  list.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || String(a.id || "").localeCompare(String(b.id || "")));
-  return list.slice(-CHAT_LIMIT);
-}
-function chatListSignature(list) { return list.map((m) => m.id + ":" + (m.createdAt || "")).join("|"); }
-function chatTimeLabel(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const hh = String(d.getHours()).padStart(2, "0"), mm = String(d.getMinutes()).padStart(2, "0");
-  return DB.todayStr(d) === DB.todayStr() ? `${hh}:${mm}` : `${dLabel(DB.todayStr(d))} ${hh}:${mm}`;
-}
-function renderChat() {
-  const el = $("#chatList");
-  if (!el) return;
-  const list = chatMessagesAll();
-  const me = Auth.me();
-  el.innerHTML = list.length ? list.map((m) => {
-    const isBot = m.kind === "bot";
-    const isOwn = !isBot && me && m.senderId === me.id;
-    const cls = isBot ? "chat-msg bot" : (isOwn ? "chat-msg own" : "chat-msg");
-    const name = isBot ? "🤖 " + CHAT_BOT_NAME : esc(m.senderName || "—");
-    const role = isBot ? CHAT_BOT_ROLE : esc(m.senderRole || "");
-    return `<div class="${cls}"><div class="chat-meta"><b>${name}</b>${role ? ` · ${role}` : ""} <span>${chatTimeLabel(m.createdAt)}</span></div><div class="chat-text">${chatRenderText(m, me && me.id)}</div></div>`;
-  }).join("") : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`;
-  chatListSig = chatListSignature(list);
-  el.scrollTop = el.scrollHeight;
-}
-// --- @ nhắc tên đích danh (v158-dev) ---
-// Danh sách người trong nhóm = tất cả tài khoản trong tab Nhân viên
-// (nhân viên + quản trị — mỗi người chat bằng đúng tài khoản đăng nhập
-// KOMATI của mình, tên + vai trò hiện trên mỗi tin) + Trợ lý KOMATI.
-// Tag bot chỉ tô sáng, bot không trả lời vì bot hiện chỉ đăng tin tóm tắt
-// theo lịch (không hiểu câu chữ tự do).
-function chatMembers() {
-  const list = (DB.get().employees || [])
-    .filter((e) => e && e.name)
-    .map((e) => ({ id: e.id || e.username, name: String(e.name), role: e.role || "" }));
-  list.sort((a, b) => ((a.role === "Quản trị" ? 0 : 1) - (b.role === "Quản trị" ? 0 : 1)) || normSearch(a.name).localeCompare(normSearch(b.name)));
-  list.push({ id: CHAT_BOT_ID, name: CHAT_BOT_NAME, role: CHAT_BOT_ROLE, isBot: true });
-  return list;
-}
-function chatEscapeRegExp(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-// Quét các @Tên trong tin nhắn lúc gửi: @ phải đứng đầu tin hoặc sau
-// khoảng trắng/xuống dòng, tên phải khớp đủ tên thành viên, theo sau là
-// khoảng trắng, cuối tin hoặc dấu câu. Một lần quét duy nhất, tên dài
-// khớp trước nên "@Lan Anh" không nhận nhầm thành "@Lan".
-function chatParseMentions(text, members) {
-  const t = String(text || "");
-  if (!t.includes("@")) return [];
-  const sorted = (members || []).slice().sort((a, b) => b.name.length - a.name.length);
-  if (!sorted.length) return [];
-  const pattern = new RegExp("(^|[\\s\\n])@(" + sorted.map((m) => chatEscapeRegExp(m.name)).join("|") + ")(?=[\\s\\n.,;:!?]|$)", "gi");
-  const found = [];
-  const used = []; // [start, end] của tên đã khớp — tránh khớp chồng nhau
-  let m;
-  while ((m = pattern.exec(t)) !== null) {
-    const nameStart = m.index + m[1].length + 1; // vị trí tên (ngay sau @)
-    const nameEnd = nameStart + m[2].length;
-    if (used.some(([s, e]) => nameStart < e && nameEnd > s)) continue;
-    const member = sorted.find((x) => x.name.toLowerCase() === m[2].toLowerCase());
-    if (!member || found.some((f) => f.id === member.id)) continue;
-    used.push([nameStart, nameEnd]);
-    found.push({ id: member.id, name: member.name });
-  }
-  return found;
-}
-// Vẽ tin nhắn: thoát HTML trước rồi bọc @Tên đã lưu thành chip. Tin cũ
-// không có mentions thì vẽ chữ thường như trước.
-function chatRenderText(m, meId) {
-  const text = esc(m.text || "");
-  const mentions = (m.mentions || []).slice().sort((a, b) => b.name.length - a.name.length);
-  if (!mentions.length) return text;
-  const byName = {};
-  mentions.forEach((x) => { byName[esc(x.name).toLowerCase()] = x; });
-  const pattern = new RegExp("@(" + mentions.map((x) => chatEscapeRegExp(esc(x.name))).join("|") + ")(?=[\\s\\n.,;:!?]|$)", "gi");
-  return text.replace(pattern, (whole, name) => {
-    const x = byName[name.toLowerCase()];
-    if (!x) return whole;
-    const cls = x.id === meId ? "chat-mention me" : "chat-mention";
-    return `<span class="${cls}">@${esc(name)}</span>`;
-  });
-}
-let chatMentionSel = 0;
-let chatMentionQuery = null; // null = danh sách gợi ý đang đóng
-function chatMentionCandidates(q) {
-  const members = chatMembers();
-  const query = (q || "").trim();
-  if (!query) return members;
-  return members.filter((m) => matchKeywords([m.name, m.role || ""], query));
-}
-function chatMentionShow() {
-  const box = $("#chatMentionList");
-  const inp = $("#chatInput");
-  if (!box || !inp) return;
-  const val = inp.value;
-  const caret = inp.selectionStart == null ? val.length : inp.selectionStart;
-  const before = val.slice(0, caret);
-  const at = before.match(/@([^\s@]*)$/);
-  if (!at) { chatMentionHide(); return; }
-  const q = at[1] || "";
-  const list = chatMentionCandidates(q);
-  if (!list.length) { chatMentionHide(); return; }
-  chatMentionQuery = { q, atPos: caret - 1 - q.length, list };
-  chatMentionSel = 0;
-  box.innerHTML = list.map((m, i) => `<button type="button" class="chat-mention-row${i === 0 ? " sel" : ""}" data-i="${i}"><b>${esc(m.name)}</b><span class="muted">${esc(m.role || "")}</span></button>`).join("");
-  box.hidden = false;
-}
-function chatMentionHide() {
-  const box = $("#chatMentionList");
-  if (box) box.hidden = true;
-  chatMentionQuery = null;
-}
-function chatMentionMove(d) {
-  const ctx = chatMentionQuery;
-  if (!ctx) return;
-  chatMentionSel = (chatMentionSel + d + ctx.list.length) % ctx.list.length;
-  document.querySelectorAll("#chatMentionList .chat-mention-row").forEach((r, i) => r.classList.toggle("sel", i === chatMentionSel));
-}
-function chatMentionPick(i) {
-  const ctx = chatMentionQuery;
-  if (!ctx) return;
-  const m = ctx.list[i];
-  if (!m) return;
-  const inp = $("#chatInput");
-  const val = inp.value;
-  const caret = inp.selectionStart == null ? val.length : inp.selectionStart;
-  const insert = "@" + m.name + " ";
-  inp.value = val.slice(0, ctx.atPos) + insert + val.slice(caret);
-  const pos = ctx.atPos + insert.length;
-  inp.setSelectionRange(pos, pos);
-  chatMentionHide();
-  inp.focus();
-}
-async function sendChatMessage(text) {
-  const me = Auth.me();
-  if (!me) { notify("Chưa đăng nhập."); return; }
-  const t = (text || "").trim();
-  if (!t) return;
-  const msg = { id: DB.uid("cm"), senderId: me.id, senderName: me.name, senderRole: me.role, text: t.slice(0, 1000), mentions: chatParseMentions(t, chatMembers()), createdAt: new Date().toISOString(), kind: "user" };
-  try {
-    await DB.put("chatMessages", msg);
-  } catch (e) {
-    notify("Gửi tin nhắn chưa được. Kiểm tra mạng rồi thử lại.");
-    return;
-  }
-  chatPruneOld(); // giữ collection gọn khoảng 200 tin mới nhất
-  if (currentView === "chat") renderChat();
-}
-// Collection chatMessages tải lúc đăng nhập qua COLS nên phải giữ gọn:
-// vượt 200 tin thì xóa tin cũ nhất (chỉ khi có tin mới gửi tới).
-function chatPruneOld() {
-  const list = chatMessagesAll();
-  if (list.length < CHAT_LIMIT) return;
-  list.slice(0, list.length - CHAT_LIMIT + 1).forEach((m) => DB.remove("chatMessages", m.id).catch(() => {}));
-}
-$("#chatForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  chatMentionHide();
-  const inp = $("#chatInput");
-  const t = inp.value;
-  inp.value = "";
-  await sendChatMessage(t);
-  inp.focus();
-});
-$("#chatInput").addEventListener("input", () => chatMentionShow());
-$("#chatInput").addEventListener("blur", () => setTimeout(chatMentionHide, 150));
-$("#chatInput").addEventListener("keydown", (e) => {
-  if (!chatMentionQuery) return;
-  if (e.key === "ArrowDown") { e.preventDefault(); chatMentionMove(1); return; }
-  if (e.key === "ArrowUp") { e.preventDefault(); chatMentionMove(-1); return; }
-  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); chatMentionPick(chatMentionSel); return; }
-  if (e.key === "Escape") { e.preventDefault(); chatMentionHide(); return; }
-});
-$("#chatMentionList").addEventListener("mousedown", (e) => {
-  const row = e.target.closest("[data-i]");
-  if (!row) return;
-  e.preventDefault(); // giữ focus + caret ở ô nhập để chèn đúng vị trí
-  chatMentionPick(Number(row.dataset.i));
-});
-// Nghe tin nhắn mới theo thời gian thực (theo mẫu đơn online): máy khác gửi
-// thì máy này thấy ngay trong 1-2 giây, không cần tải lại.
-function startChatListener() {
-  if (!DB.isFirebase() || chatUnsub) return;
-  try {
-    const q = firebase.firestore().collection("chatMessages").orderBy("createdAt", "desc").limit(CHAT_LIMIT);
-    chatUnsub = q.onSnapshot((snap) => {
-      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).reverse();
-      DB.get().chatMessages = list;
-      const sig = chatListSignature(list);
-      if (sig !== chatListSig && currentView === "chat") renderChat();
-    }, (err) => {
-      console.warn("Nghe tin nhắn chat chưa được:", err);
-      chatUnsub = null;
-    });
-  } catch (e) { console.warn("Nghe tin nhắn chat chưa được:", e); }
-}
-// Bot đã đăng loại tin này hôm nay chưa (quét danh sách tin đã tải — để máy
-// khác vừa đăng xong thì máy này không đăng trùng trong vài giây sau đó).
-function chatBotAlreadyPosted(botKind, today) {
-  return (DB.get().chatMessages || []).some((m) => m.kind === "bot" && m.botKind === botKind && (m.botDate || String(m.createdAt || "").slice(0, 10)) === today);
-}
-async function chatPostBot(botKind, text) {
-  const msg = { id: DB.uid("cm"), senderId: CHAT_BOT_ID, senderName: CHAT_BOT_NAME, senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind, botDate: DB.todayStr() };
-  await DB.put("chatMessages", msg);
-  if (currentView === "chat") renderChat();
-}
-// Đánh dấu đã đăng loại tin này hôm nay vào settings (chung cho mọi máy).
-async function chatBotMarkPosted(key, today) {
-  try {
-    const s = DB.get().settings || {};
-    s.chatBot = { ...(s.chatBot || {}), [key]: today };
-    await DB.put("settings", s);
-  } catch (e) { console.warn("Lưu trạng thái Trợ lý KOMATI chưa được:", e); }
-}
-// Kiểm tra 2 loại tin của bot: (a) tóm tắt đơn giao hôm nay, (b) cảnh báo
-// hàng sắp hết hạn (dùng đúng hàm expiringProducts() của app — quá hạn +
-// sắp hết hạn ≤ 30 ngày, giống số trên chuông). Hôm nay không có đơn /
-// không có hàng sắp hết hạn thì không đăng gì.
-async function chatBotCheck() {
-  const today = DB.todayStr();
-  const state = (DB.get().settings || {}).chatBot || {};
-  try {
-    if (state.summary !== today && chatBotPostedToday.summary !== today && !chatBotAlreadyPosted("daily-summary", today)) {
-      const due = preOrdersAll().filter((o) => o.status === "chưa giao" && o.deliveryDate === today);
-      if (due.length) {
-        const lines = due.map((o) => {
-          const items = (o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ");
-          return `• ${o.deliveryTime ? o.deliveryTime + " — " : ""}${o.customerName}${o.phone ? " (" + o.phone + ")" : ""}: ${items || "—"}`;
-        });
-        await chatPostBot("daily-summary", `📅 Đơn giao hôm nay (${dLabel(today)}) — ${due.length} đơn:\n${lines.join("\n")}`);
-        chatBotPostedToday.summary = today;
-        await chatBotMarkPosted("summary", today);
-      }
-    }
-    if (state.expiry !== today && chatBotPostedToday.expiry !== today && !chatBotAlreadyPosted("expiry-alert", today)) {
-      const list = expiringProducts().slice().sort((a, b) => a.daysLeft - b.daysLeft);
-      if (list.length) {
-        const lines = list.map((p) => p.daysLeft < 0
-          ? `• ${p.name} — ĐÃ HẾT HẠN ngày ${dLabel(p.expiryDate)} (tồn ${DB.roundQty(p.stock)} ${p.unit})`
-          : `• ${p.name} — ${expiryLabel(p.daysLeft)}, HSD ${dLabel(p.expiryDate)} (tồn ${DB.roundQty(p.stock)} ${p.unit})`);
-        await chatPostBot("expiry-alert", `⚠️ Hàng sắp hết hạn (${list.length} món):\n${lines.join("\n")}`);
-        chatBotPostedToday.expiry = today;
-        await chatBotMarkPosted("expiry", today);
-      }
-    }
-  } catch (e) { console.warn("Trợ lý KOMATI chưa đăng được tin:", e); }
-}
-function startChat() {
-  if (chatBotTimer) return;
-  startChatListener();
-  chatBotCheck(); // kiểm tra ngay khi vào app (đơn tạo lúc app chưa mở vẫn tóm tắt)
-  chatBotTimer = setInterval(chatBotCheck, 5 * 60 * 1000); // rồi mỗi 5 phút
 }
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */

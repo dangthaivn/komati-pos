@@ -58,7 +58,6 @@
         <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
         <button class="nav-tab" data-view="onlineOrders" type="button">Đơn online <span id="onlineBadge" class="badge badge-red onlineBadge" hidden>0</span></button>
         <button class="nav-tab" data-view="preOrders" type="button">Đơn đặt hàng</button>
-        <button class="nav-tab" data-view="chat" type="button">💬 Chat KOMATI</button>
         <button class="nav-tab" data-view="shopSettings" type="button">Cài đặt Website</button>
         <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
         <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
@@ -278,24 +277,7 @@
       </div>
     </section>
 
-    <!-- ===== CHAT KOMATI (nhóm chat nội bộ + Trợ lý KOMATI, v157-dev) ===== -->
-    <section id="view-chat" class="view" hidden>
-      <div class="page-head">
-        <h2>Chat KOMATI</h2>
-        <span class="muted">Nhóm chat nội bộ — bàn giao ca, trao đổi công việc</span>
-      </div>
-      <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
-      <div class="card chat-card">
-        <div id="chatList" class="chat-list"></div>
-        <form id="chatForm" class="chat-form" autocomplete="off">
-          <div id="chatMentionList" class="chat-mention-list" hidden></div>
-          <input id="chatInput" type="text" placeholder="Nhắn cho cả nhóm…" maxlength="1000" aria-label="Nhập tin nhắn">
-          <button class="btn btn-primary" type="submit">Gửi</button>
-        </form>
-      </div>
-    </section>
 
-    <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
     <section id="view-shopSettings" class="view" hidden>
       <div class="page-head">
         <h2>Cài đặt Website</h2>
