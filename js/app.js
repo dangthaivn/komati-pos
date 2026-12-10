@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v133";
+const APP_VERSION = "v134";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -614,12 +614,21 @@ function filteredProducts() {
   const cat = $("#productCategoryFilter").value;
   const catName = {};
   db.categories.forEach((c) => { catName[c.id] = c.name; });
-  // Mặc định: mặt hàng mới tạo gần nhất lên đầu — mã SP tăng dần theo thứ
-  // tự tạo nên xếp mã giảm dần là mới nhất trước.
+  // Mặc định: mặt hàng mới tạo gần nhất lên đầu, theo ngày tạo
+  // (createdAt). Xếp theo mã giảm dần như trước là sai khi mã không cùng
+  // định dạng: mã cũ "SP0238" (4 số) xếp trên mã mới tự sinh "SP001033"
+  // (6 số) và trên mã vạch "893..." vì so chuỗi, nên món mới nhập chìm
+  // dưới hộp quà/giỏ quà cũ. Món chưa có ngày tạo (hàng nhập từ hệ thống
+  // cũ) xếp cuối, vẫn theo mã giảm dần (v134).
   return db.products.filter((p) =>
     (!cat || p.categoryId === cat) &&
     matchKeywords([p.name, p.code, catName[p.categoryId]], q))
-    .sort((a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    .sort((a, b) => {
+      const ta = Date.parse(a.createdAt || "") || 0;
+      const tb = Date.parse(b.createdAt || "") || 0;
+      if (tb !== ta) return tb - ta;
+      return String(b.code || "").localeCompare(String(a.code || ""));
+    });
 }
 function renderProducts() {
   const db = DB.get();
