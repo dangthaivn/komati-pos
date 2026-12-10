@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v132";
+const APP_VERSION = "v133";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1108,6 +1108,10 @@ function openProductForm(p, opts) {
         expiryDate: isBundle ? null : (exps.length ? exps[0] : null),
       };
       if (isBundle) item.isBundle = true;
+      // Giữ vị trí đã sắp xếp trên web bán hàng (shopOrder, v133): form
+      // không có ô này, trước đây lưu lại là mất vị trí nên món rơi xuống
+      // cuối nhóm. Chỉ giữ khi đã là số (Firestore cấm ghi undefined).
+      if (p && typeof p.shopOrder === "number") item.shopOrder = p.shopOrder;
       // Giữ nguyên thời gian tạo khi sửa; mặt hàng mới thì ghi thời gian tạo
       // để màn hình Bán hàng xếp mới nhất trước.
       if (!p) item.createdAt = new Date().toISOString();
