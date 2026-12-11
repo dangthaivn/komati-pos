@@ -61,6 +61,14 @@ h3 { font-size: 16px; margin: 0; }
 #posBtn:hover { background: linear-gradient(135deg, #f97316, #ea580c); }
 .logout-icon { width: 28px; height: 28px; vertical-align: middle; }
 .logout-icon-dark { filter: invert(1); }
+/* Icon bánh răng Sếp tải lên (v139): dùng trong tab Cài đặt Website
+   ở thanh trên (bản trắng trên nền xanh) và trong menu Khác (bản đen
+   trên nền trắng), cỡ nhỏ gọn như các icon khác. */
+.nav-gear-icon { width: 16px; height: 16px; vertical-align: -2px; filter: invert(1); }
+.menu-gear-icon { width: 18px; height: 18px; vertical-align: -3px; }
+/* Ngày giao đơn đặt hàng: máy tính hiện đủ ngày + giờ, điện thoại chỉ
+   hiện ngày/tháng/năm (v139). */
+.pre-date-short { display: none; }
 .topbar #logoutBtn { display: inline-flex; align-items: center; justify-content: center; }
 .btn-ghost { background: transparent; color: var(--muted); }
 .btn-block { width: 100%; padding: 12px; }
@@ -1012,4 +1020,23 @@ select.mini-input { width: auto; }
   #view-cashbook .page-head h2 { order: 1; }
   #view-cashbook .period-picker { order: 2; margin-left: auto; }
   #view-cashbook .head-actions { order: 3; flex: 1 1 100%; margin-left: 0; justify-content: center; }
+}
+
+/* ===== Điện thoại (v139): đầu tab Khách hàng + Đơn đặt hàng =====
+   Khách hàng: 4 nút trước đây chiếm 424px trên màn hình 390px. 3 nút
+   đầu chỉ còn icon (Tải lại ⟳, Import ⇪, Tải file ⇩), nút +Khách hàng
+   giữ nguyên và chiếm phần còn lại của hàng.
+   Đơn đặt hàng: bỏ chữ "Tháng", ô chọn tháng lên cùng hàng với chữ
+   Đơn đặt hàng; bỏ dòng chú thích "Khách đặt trước..." cho đỡ rối;
+   ô ngày giao chỉ hiện ngày/tháng/năm (giờ giao vẫn xem trong Xem
+   chi tiết). Máy tính giữ nguyên. */
+@media (max-width: 720px) {
+  #view-customers .head-actions .btn-label { display: none; }
+  #view-customers .head-actions .btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
+  #view-customers #addCustomerBtn { flex: 1 1 0; min-width: 0; width: auto; padding: 8px 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #view-preOrders .period-picker label { display: none; }
+  #view-preOrders .period-picker { margin-left: auto; }
+  #view-preOrders > p.muted { display: none; }
+  #view-preOrders .pre-date-full { display: none; }
+  #view-preOrders .pre-date-short { display: inline; }
 }
