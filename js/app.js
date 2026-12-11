@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v141";
+const APP_VERSION = "v142";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2000,7 +2000,8 @@ function renderOrders() {
 // hiện lên điện thoại vì app chỉ tải dữ liệu 1 lần lúc đăng nhập).
 async function refreshOrders() {
   const btn = $("#refreshOrdersBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  const orig = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
   try {
     await DB.reload();
     renderOrders();
@@ -2008,7 +2009,7 @@ async function refreshOrders() {
   } catch (e) {
     notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
   }
-  if (btn) { btn.disabled = false; btn.textContent = "⟳ Làm mới"; }
+  if (btn) { btn.disabled = false; btn.innerHTML = orig; }
 }
 $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
 // Tải lại khách hàng từ Firestore (khách vừa mua ghi nợ ở máy khác không
@@ -2016,7 +2017,8 @@ $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
 // nút Làm mới ở tab Đơn hàng và nút Làm mới hàng hóa ở quầy Bán hàng).
 async function refreshCustomers() {
   const btn = $("#refreshCustomersBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  const orig = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
   try {
     await DB.reload();
     renderCustomers();
@@ -2024,7 +2026,7 @@ async function refreshCustomers() {
   } catch (e) {
     notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
   }
-  if (btn) { btn.disabled = false; btn.textContent = "⟳ Tải lại"; }
+  if (btn) { btn.disabled = false; btn.innerHTML = orig; }
 }
 $("#refreshCustomersBtn").addEventListener("click", refreshCustomers);
 // Kéo xuống để làm mới ở tab Đơn hàng (điện thoại): đang ở đầu trang, kéo

@@ -774,6 +774,12 @@ select.mini-input { width: auto; }
 #view-onlineOrders #onlinePeriodSelect { flex: none; }
 #view-onlineOrders .period-picker .btn { display: inline-flex; align-items: center; justify-content: center; }
 .online-icon-btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
+/* Nút làm mới đang tải: chỉ hiện đồng hồ cát xoay ngay trong ô, không
+   hiện chữ (v142). Xong thì JS trả lại đúng HTML gốc (kèm span nhãn)
+   nên điện thoại không bao giờ bị kẹt chữ "Làm mới" sau khi làm mới
+   — lỗi này do textContent trước đây xóa mất span nhãn. */
+.btn-spin { display: inline-block; animation: btn-spin 0.9s linear infinite; }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
 /* Nút "Mở trang bán hàng" cho nhân viên ở tab Đơn online (v104):
    máy tính hiện đủ chữ; điện thoại chỉ còn icon 🌐 vuông 40px. */
 @media (max-width: 720px) {
