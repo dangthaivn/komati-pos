@@ -1040,3 +1040,29 @@ select.mini-input { width: auto; }
   #view-preOrders .pre-date-full { display: none; }
   #view-preOrders .pre-date-short { display: inline; }
 }
+
+/* ===== Điện thoại (v140): đầu tab Đơn hàng + Đơn online =====
+   Đơn hàng: chữ Đơn hàng + ô thả ngày tháng + nút làm mới (chỉ còn
+   icon) chung 1 dòng. Ô ngày tùy chọn (khi hiện) xuống dòng riêng
+   trong nhóm chọn ngày.
+   Đơn online: thay bố cục 2 dòng của v138. Ô thả ngày tháng gọn lại,
+   lên cùng hàng với chữ Đơn online (giống tab Tổng quan); dòng dưới
+   là Làm mới (icon) + lựa chuông (bóp lại) + Thử chuông chung 1 dòng.
+   Dùng display:contents để các nút trong nhóm chọn ngày tham gia
+   trực tiếp vào flex của .page-head, và ::after làm dòng ngắt 0 cao
+   để nút làm mới buộc xuống dòng 2. Máy tính giữ nguyên. */
+@media (max-width: 720px) {
+  #view-orders .period-picker { margin-left: auto; flex-wrap: wrap; }
+  #view-orders .period-picker .btn-label { display: none; }
+  #view-orders #refreshOrdersBtn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
+  #view-orders #orderPeriodDate { flex: 1 1 100%; }
+  #view-onlineOrders .page-head { gap: 4px; }
+  #view-onlineOrders .period-picker { display: contents; }
+  #view-onlineOrders .page-head::after { content: ""; flex-basis: 100%; order: 2; height: 0; }
+  #view-onlineOrders #onlinePeriodSelect { order: 1; flex: none; margin-left: auto; }
+  #view-onlineOrders #onlineRefreshBtn { order: 3; flex: none; }
+  #view-onlineOrders #onlineBellSelect { order: 4; flex: 1 1 0; min-width: 0; }
+  #view-onlineOrders #onlineTestBellBtn { order: 5; flex: none; }
+  #view-onlineOrders #onlinePeriodDate { order: 6; flex: 1 1 100%; }
+  #view-onlineOrders #onlineShopLinkBtn { order: 7; flex: none; }
+}
