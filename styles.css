@@ -1066,3 +1066,23 @@ select.mini-input { width: auto; }
   #view-onlineOrders #onlinePeriodDate { order: 6; flex: 1 1 100%; }
   #view-onlineOrders #onlineShopLinkBtn { order: 7; flex: none; }
 }
+
+/* ===== Điện thoại (v141): nút làm mới vuông + đầu tab Khách hàng =====
+   Đơn hàng: nút làm mới vào trong (đứng trước ô ngày), ô thả ngày
+   tháng ra ngoài sát mép phải giống tab Tổng quan; vẫn chung 1 dòng.
+   Nút làm mới (Đơn hàng + Đơn online) thành nút vuông 40px, cao bằng
+   ô thả lựa thời gian bên cạnh (trước đây nút chỉ cao 24px vì mất
+   padding, trông lép vế hẳn so với các ô 37px).
+   Khách hàng: các nút xuống dòng riêng, dàn đều hết chiều ngang màn
+   hình; nút icon to hơn thành hình vuông 44px, nút +Khách hàng to
+   hơn (cao 44px, chữ 14px) và chiếm phần còn lại của hàng.
+   Đơn đặt hàng: ngày giao không xuống dòng trong ô hẹp (giữ
+   "11/12/2026" trên một dòng). Máy tính giữ nguyên. */
+@media (max-width: 720px) {
+  #view-orders #refreshOrdersBtn { order: -1; height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  #view-onlineOrders #onlineRefreshBtn { height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  #view-customers .head-actions { flex: 1 1 100%; }
+  #view-customers .head-actions .btn { width: 44px; height: 44px; font-size: 20px; }
+  #view-customers #addCustomerBtn { height: 44px; font-size: 14px; padding: 8px 10px; }
+  #view-preOrders .pre-date-short { white-space: nowrap; }
+}

@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v140";
+const APP_VERSION = "v141";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3509,7 +3509,7 @@ function preDrawItems() {
       <b class="pre-item-amt">${fmt(Math.round(it.price * it.qty))}đ</b>
       <button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" style="color:var(--red)" title="Bỏ món">✕</button>
     </div>`;
-  }).join("") || `<p class="muted">Chưa chọn món nào — gõ tên hoặc mã hàng ở ô trên để thêm.</p>`;
+  }).join("") || `<p class="muted">Gõ tên hoặc mã để thêm sản phẩm.</p>`;
   $("#preTotal").textContent = fmt(Math.round(preFormItems.reduce((s, it) => s + it.price * it.qty, 0))) + "đ";
 }
 $("#preItemSearch").addEventListener("input", (e) => {
