@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v135";
+const APP_VERSION = "v136";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -265,6 +265,8 @@ function showView(name) {
 $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav-tab"); if (b) showView(b.dataset.view); });
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
+// Nhấn vào logo/chữ KOMATI trên thanh trên cùng cũng về Tổng quan (v136).
+$("#brandHome").addEventListener("click", () => showView("dashboard"));
 function openMoreMenu() {
   // Thứ tự trong menu Khác (v132: đã gỡ Chat KOMATI khỏi bản chính):
   // Khách hàng - Nhân viên - Đơn đặt hàng - In ấn -
@@ -771,12 +773,12 @@ function productFormHTML(p) {
     <label>Tên hàng<input name="name" type="text" required value="${esc(p?.name || "")}"></label>
     <label class="check"><input name="isBundle" type="checkbox" ${p?.isBundle ? "checked" : ""}> Gồm nhiều thành phần (Combo — đóng gói)</label>
     <p class="muted" style="margin:2px 0 8px">Giỏ quà làm theo đơn: không có tồn riêng, thành phần chọn lúc bán. Tick vào sẽ bỏ tồn kho/lô cũ.</p>
-    <label>Ảnh hàng hóa
+    <div class="pf-img-field">Ảnh hàng hóa
       <span class="file-row"><input type="file" id="productImageInput" accept="image/*" hidden>
       <button type="button" class="btn btn-outline" id="productImageBtn">Chọn ảnh</button>
       <span id="productImageName" class="muted">${p?.image ? "Đã có ảnh" : "Chưa có ảnh"}</span></span>
       <input type="hidden" name="image" value="">
-    </label>
+    </div>
     <div id="productImagePrev" style="margin-top:6px"></div>
     <div class="form-row">
       <label>Giá vốn<input name="costPrice" type="text" inputmode="numeric" required value="${p?.costPrice != null ? fmt(p.costPrice) : ""}"></label>
