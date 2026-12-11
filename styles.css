@@ -989,3 +989,27 @@ select.mini-input { width: auto; }
 }
 
 
+
+/* ===== Điện thoại (v138): đầu tab Đơn online + Sổ quỹ =====
+   Đơn online: 4 nút trước đây nằm 1 dòng nowrap (quy tắc nowrap ở trên
+   vô hiệu hóa wrap) nên tràn tới 467px trên màn hình 390px. Chia 2 dòng:
+   dòng 1 Làm mới + ô thả ngày tháng, dòng 2 lựa chuông + Thử chuông.
+   Ô ngày tùy chọn (khi hiện) xuống 1 dòng riêng. Sổ quỹ: dòng 1 chữ
+   Sổ quỹ + ô ngày ở 2 đầu, dòng 2 2 nút Phiếu thu/chi nằm giữa.
+   Máy tính giữ nguyên. */
+@media (max-width: 720px) {
+  #view-onlineOrders .period-picker { flex-wrap: wrap; }
+  #view-onlineOrders #onlineRefreshBtn { order: 1; flex: none; }
+  /* Ô ngày chiếm hết phần còn lại của dòng 1 (trừ nút làm mới + khoảng
+     cách): 2 ô chọn co lại được nên flex:1 thường không làm chúng xuống
+     dòng — phải cho ô ngày basis gần hết dòng 1 thì lựa chuông mới
+     buộc phải xuống dòng 2. */
+  #view-onlineOrders #onlinePeriodSelect { order: 2; flex: 1 1 calc(100% - 56px); min-width: 0; }
+  #view-onlineOrders #onlineBellSelect { order: 3; flex: 1 1 0; min-width: 0; }
+  #view-onlineOrders #onlineTestBellBtn { order: 4; flex: none; }
+  #view-onlineOrders #onlinePeriodDate { order: 5; flex: 1 1 100%; }
+  #view-onlineOrders #onlineShopLinkBtn { order: 6; flex: none; }
+  #view-cashbook .page-head h2 { order: 1; }
+  #view-cashbook .period-picker { order: 2; margin-left: auto; }
+  #view-cashbook .head-actions { order: 3; flex: 1 1 100%; margin-left: 0; justify-content: center; }
+}
