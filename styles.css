@@ -536,8 +536,14 @@ select.mini-input { width: auto; }
      Tên hàng và Nhóm hàng (tối đa 3 dòng, thường 1-2 dòng). */
   #view-products .tbl { min-width: 520px; }
   #view-products .tbl th, #view-products .tbl td { padding: 6px 4px; }
-  #view-products .tbl td .link-btn { display: block; padding: 6px 0; }
-  #view-products .tbl td .link-btn + .link-btn { margin-top: 6px; }
+  #view-products .tbl td .link-btn { display: block; padding: 4px 0; }
+  #view-products .tbl td .link-btn + .link-btn { margin-top: 4px; }
+  /* Điện thoại: tên và đơn vị nằm sát nhau (v137) — bỏ dòng trống do
+     <br> sau tên (tên là khối nên <br> thành 1 dòng trắng ~18px), đơn vị
+     nằm ngay dưới tên. Nút thao tác bóp lại 1 ít (đệm 6→4px, cách nhau
+     6→4px): vẫn đủ tách để không nhấn nhầm, nhưng gọn hơn trước. */
+  #view-products .tbl td:nth-child(3) br { display: none; }
+  #view-products .psub { line-height: 1.3; }
   /* Ten hang / Nhom hang can cho rong de doc duoc: ten 1-2 dong (toi da 3),
      nhom 2 dong — anh thumb nho lai 32px de nhuong cho cho chu. */
   #view-products .tbl td:nth-child(3) { min-width: 160px; }
