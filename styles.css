@@ -566,7 +566,17 @@ select.mini-input { width: auto; }
   #customerSort { flex: 1 1 100%; }
   /* Điện thoại: biểu đồ gọn lại cho cân với 4 ô thống kê phía trên, vừa màn hình. */
   .bar-chart { height: 120px; gap: 2px; overflow-x: visible; }
-  .bar-col { flex: 1 1 0; min-width: 0; }
+  .bar-col { flex: 1 1 0; min-width: 0; position: relative; cursor: pointer; }
+  /* Điện thoại: khung biểu đồ không được phình ra khỏi màn hình (v135)
+     — các ô lưới phải co được (min-width: 0): nhãn số tiền ~20px trong cột
+     ~9px làm nội dung rộng ~500px, đẩy khung ra ngoài màn hình. Chỉ hiện
+     số tiền của hôm nay; chạm vào cột nào thì hiện số tiền cột đó dạng thẻ
+     nổi, tự tắt sau 3 giây (class .show-amt do JS gắn). Nhãn ẩn mặc định và
+     thẻ nổi tách khỏi bố cục nên không còn làm khung phình hay chồng nhau. */
+  .dash-col { min-width: 0; }
+  .bar-col .bar-val { display: none; }
+  .bar-col.today .bar-val,
+  .bar-col.show-amt .bar-val { display: block; position: absolute; left: 50%; transform: translateX(-50%); top: 0; z-index: 2; white-space: nowrap; background: rgba(15, 23, 42, .88); color: #fff; border-radius: 6px; padding: 2px 6px; height: auto; line-height: 1.4; font-size: 11px; }
   /* Điện thoại: ẩn Top 10 và Hoạt động gần đây cho gọn màn hình tổng quan. */
   .dash-hide-mobile { display: none; }
   /* Điện thoại: khung cảnh báo HSD gom lại tối giản, mỗi loại 1 dòng chỉ

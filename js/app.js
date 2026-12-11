@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v134";
+const APP_VERSION = "v135";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -400,6 +400,8 @@ const payLabel = (p) => p === "cash" ? "Tiền mặt" : p === "transfer" ? "Chuy
 // Nhãn hình thức thanh toán của 1 đơn (dùng ở chi tiết đơn, hóa đơn in):
 // COD thì ghi rõ shipper trả bằng tiền mặt hay chuyển khoản.
 const payLabelOrder = (o) => o.payment === "cod" && o.codMethod === "transfer" ? "COD (Chuyển khoản)" : payLabel(o.payment);
+// Hẹn giờ tắt số tiền khi chạm vào cột biểu đồ doanh thu (điện thoại, v135).
+let revAmtTimer = null;
 function renderDashboard() {
   const db = DB.get();
   const kind = $("#periodSelect").value;
@@ -433,14 +435,27 @@ function renderDashboard() {
     byDay[o.date] = (byDay[o.date] || 0) + orderStats(o).goods;
   }
   const max = Math.max(1, ...Object.values(byDay));
+  const todayKey = todayStr();
   let html = "";
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const v = byDay[key] || 0;
-    html += `<div class="bar-col"><span class="bar-val">${v ? (v >= 1e6 ? (v / 1e6).toFixed(1) + "tr" : Math.round(v / 1000) + "k") : ""}</span>
+    html += `<div class="bar-col${key === todayKey && v ? " today" : ""}"><span class="bar-val">${v ? (v >= 1e6 ? (v / 1e6).toFixed(1) + "tr" : Math.round(v / 1000) + "k") : ""}</span>
       <div class="bar" style="height:${Math.max(1.5, (v / max) * 70)}%"></div><span class="bar-lab">${d % 5 === 0 ? d : ""}</span></div>`;
   }
   $("#revChart").innerHTML = html;
+  // Điện thoại: chạm vào cột thì hiện số tiền cột đó 3 giây rồi tự tắt
+  // (v135). Máy tính hiện đủ số tiền mọi ngày nên không cần.
+  $("#revChart").querySelectorAll(".bar-col").forEach((col) => {
+    col.addEventListener("click", () => {
+      if (!window.matchMedia("(max-width: 720px)").matches) return;
+      if (!col.querySelector(".bar-val").textContent.trim()) return;
+      $("#revChart").querySelectorAll(".bar-col.show-amt").forEach((c) => c.classList.remove("show-amt"));
+      col.classList.add("show-amt");
+      clearTimeout(revAmtTimer);
+      revAmtTimer = setTimeout(() => col.classList.remove("show-amt"), 3000);
+    });
+  });
 
   // Top 10: biểu đồ cột ngang, luôn chia sẵn 10 dòng; có số liệu thì điền vào.
   const renderHbar = (el, entries, max, colorClass) => {
