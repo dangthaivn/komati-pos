@@ -200,8 +200,8 @@ function renderPOS() {
       // gian nhập/tạo hàng. Mặt hàng cũ chưa có createdAt thì lấy theo
       // thứ tự thêm vào (mới thêm nằm cuối mảng). Giỏ combo không có tồn
       // riêng nên luôn xếp ở nhóm còn hàng.
-      const sa = (a.p.isBundle || (a.p.stock || 0) > 0) ? 0 : 1;
-      const sb = (b.p.isBundle || (b.p.stock || 0) > 0) ? 0 : 1;
+      const sa = posSellable(a.p) ? 0 : 1;
+      const sb = posSellable(b.p) ? 0 : 1;
       if (sa !== sb) return sa - sb;
       const ta = a.p.createdAt || "";
       const tb = b.p.createdAt || "";
@@ -210,7 +210,7 @@ function renderPOS() {
     })
     .map(({ p }) => p);
   $("#posGrid").innerHTML = list.map((p) => {
-    const out = !p.isBundle && (p.stock || 0) <= 0;
+    const out = !posSellable(p);
     return `<button class="pos-item${out ? " out" : ""}" data-id="${p.id}" type="button">
     <span class="thumb">${p.image ? `<img src="${p.image}" alt="">` : "🖼️"}</span>
     <span class="pinfo">
@@ -436,19 +436,35 @@ $("#posCodMethod").addEventListener("click", (e) => {
   syncCodMethodRow();
 });
 
+// Hàng cân (đơn vị Kg) là trái cây: tồn dưới 1 Kg vẫn bán lẻ 0,xx Kg
+// được. Hàng đếm (Cái, Hộp, Chai, Hũ, Bì...) phải bán theo từng đơn vị
+// nên tồn dưới 1 là không bán được. Giỏ combo không có tồn riêng.
+function posWeighed(unit) { return /kg/i.test(String(unit || "").trim()); }
+function posSellable(p) {
+  if (p.isBundle) return true;
+  const stock = p.stock || 0;
+  return posWeighed(p.unit) ? stock > 0 : stock >= 1;
+}
 // Thêm 1 mặt hàng vào hóa đơn (dùng chung cho chạm vào lưới hàng và quét mã vạch).
 function addProductToCart(p) {
   const ex = posCart.find((it) => it.productId === p.id && it.unit === p.unit);
   if (ex) {
     // Giỏ combo không có tồn riêng nên không giới hạn số lượng theo tồn.
     // Hàng có lô: +1 vào lô HSD sớm nhất còn hàng (FEFO), không trừ sang
-    // lô khác; hết cả các lô thì báo.
+    // lô khác; hết cả các lô thì báo. Hàng cân còn dưới 1 Kg thì + hết
+    // phần còn lại của lô, không + vượt tồn.
     if (!p.isBundle) {
       if (ex.lotQtys) {
         const target = sortedLots(p).find((l) => lotQtyAvail(p, ex, l.id) > 0);
         if (!target) { notify(`"${p.name}" đã hết hàng ở các lô.`); return false; }
-        ex.lotQtys[target.id] = fmtQty(lotQtyAllocated(ex, target.id) + 1);
+        const add = posWeighed(p.unit) ? Math.min(1, lotQtyAvail(p, ex, target.id)) : 1;
+        ex.lotQtys[target.id] = fmtQty(lotQtyAllocated(ex, target.id) + add);
         syncLotQty(ex);
+      } else if (posWeighed(p.unit)) {
+        // Hàng cân: chạm thêm thì +1 Kg, còn dưới 1 Kg thì lấy hết phần
+        // còn lại; đã lấy hết tồn thì báo.
+        if (ex.qty >= (p.stock || 0)) { notify(`Chỉ còn ${p.stock} ${p.unit} trong kho.`); return false; }
+        ex.qty = fmtQty(Math.min(ex.qty + 1, p.stock || 0));
       } else {
         if (ex.qty + 1 > (p.stock || 0)) { notify(`Chỉ còn ${p.stock} ${p.unit} trong kho.`); return false; }
         ex.qty = fmtQty(ex.qty + 1);
@@ -457,11 +473,13 @@ function addProductToCart(p) {
       ex.qty = fmtQty(ex.qty + 1);
     }
   } else {
-    if (!p.isBundle && p.stock < 1) { notify(`"${p.name}" đã hết hàng.`); return false; }
-    // Dòng mới: mặc định lấy 1 ở lô sắp hết hạn trước (FEFO).
+    if (!posSellable(p)) { notify(`"${p.name}" đã hết hàng.`); return false; }
+    // Dòng mới: mặc định lấy 1, chia theo lô FEFO; hàng cân còn dưới
+    // 1 Kg thì lấy hết phần còn lại để không vượt tồn.
+    const startQty = p.isBundle ? 1 : Math.min(1, p.stock || 1);
     const lot = DB.fefoLot(p);
-    const line = { productId: p.id, name: p.name, unit: p.unit, qty: 1, price: p.price, costPrice: p.costPrice, discount: 0, isBundle: !!p.isBundle, components: [] };
-    if (!p.isBundle && lot) line.lotQtys = { [lot.id]: 1 };
+    const line = { productId: p.id, name: p.name, unit: p.unit, qty: startQty, price: p.price, costPrice: p.costPrice, discount: 0, isBundle: !!p.isBundle, components: [] };
+    if (!p.isBundle && lot) allocFEFO(p, line, startQty);
     posCart.push(line);
   }
   renderPosCart();
@@ -491,7 +509,8 @@ $("#posLines").addEventListener("click", (e) => {
       if (+q.dataset.d > 0) {
         const target = sortedLots(p).find((l) => lotQtyAvail(p, it, l.id) > 0);
         if (!target) { notify(`"${it.name}" đã hết hàng ở các lô.`); renderPosCart(); return; }
-        it.lotQtys[target.id] = fmtQty(lotQtyAllocated(it, target.id) + 1);
+        const add = posWeighed(it.unit) ? Math.min(1, lotQtyAvail(p, it, target.id)) : 1;
+        it.lotQtys[target.id] = fmtQty(lotQtyAllocated(it, target.id) + add);
       } else {
         const target = sortedLots(p).reverse().find((l) => lotQtyAllocated(it, l.id) > 0);
         if (target) {
@@ -689,7 +708,7 @@ function bundleCompsTotal(it) {
 // (0.3, 0.6, 0.8, 1.2...), hàng đếm (Hộp, Cái...) chỉnh từng 1. min =
 // bước nhảy nên nút xuống không về 0 được (0 là số lượng không hợp lệ).
 function compQtyStep(unit) {
-  const weighed = /kg/i.test(String(unit || "").trim());
+  const weighed = posWeighed(unit);
   return { step: weighed ? "0.1" : "1", min: weighed ? "0.1" : "1" };
 }
 // Cửa sổ chọn thành phần cho 1 giỏ: tìm hàng (trừ giỏ combo khác, trừ hàng
