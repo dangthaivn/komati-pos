@@ -2,7 +2,7 @@
 // Giao diện mới (v91-dev): logo Farm Plus, slogan lớn, tìm kiếm + sắp xếp
 // giá, hàng theo từng nhóm (mỗi nhóm 8 món mới nhất còn hàng), nút Zalo nổi,
 // đánh giá khách hàng, footer "Farm Plus có mặt từ năm 2018".
-// Đọc kho komati-dev qua Firebase (rules dev cho đọc công khai products +
+// Đọc kho sản phẩm công khai qua Firebase (publicProducts + categories + shopSettings).
 // categories; khách chỉ được TẠO đơn trong onlineOrders, không đọc/sửa/xóa).
 // Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app dev mới trừ kho.
 (function () {
@@ -10,6 +10,14 @@
   // ---------- Tiện ích (dùng lại logic của app) ----------
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // Chỉ chấp nhận URL ảnh an toàn (http/https hoặc data:image/png|jpeg|jpg|webp|gif;base64) để chống Stored XSS.
+  const safeImgUrl = (u) => {
+    const s = String(u || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\/[^\s"'<>()]+$/i.test(s)) return s;
+    if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+    return "";
+  };
   const normSearch = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
   const matchKeywords = (fields, q) => {
     const words = normSearch(q).split(/\s+/).filter(Boolean);
@@ -98,13 +106,15 @@
   // Thiếu doc/field nào thì giữ mặc định trong HTML.
   function applyShopSettings(s) {
     if (!s) return;
-    if (s.heroImage) { const h = $("#heroSec"); if (h) h.style.backgroundImage = `url(${s.heroImage})`; }
+    const heroUrl = safeImgUrl(s.heroImage);
+    if (heroUrl) { const h = $("#heroSec"); if (h) h.style.backgroundImage = `url("${heroUrl}")`; }
     if (typeof s.heroPosition === "number") { const h = $("#heroSec"); if (h) h.style.backgroundPosition = `center ${Math.max(0, Math.min(100, s.heroPosition))}%`; }
     if (s.slogan1 || s.slogan2) {
       const h1 = $("#heroSlogan");
       if (h1) h1.innerHTML = `${esc(s.slogan1 || "")}<br><span class="tone">${esc(s.slogan2 || "")}</span>`;
     }
-    if (s.logoImage) { const im = $("#shopLogo"); if (im) im.src = s.logoImage; }
+    const logoUrl = safeImgUrl(s.logoImage);
+    if (logoUrl) { const im = $("#shopLogo"); if (im) im.src = logoUrl; }
     if (s.storeName) { const n = $("#shopName"); if (n) n.textContent = s.storeName; }
     // Câu giới thiệu chỉ 1 dòng: nối tagline1 + tagline2 cũ (nếu còn) bằng " - ".
     const tag = [s.tagline1, s.tagline2].filter((x) => x && String(x).trim()).join(" - ");
@@ -119,8 +129,9 @@
         // Có ảnh khách hàng thì hiện ảnh, không có thì hiện viết tắt như cũ.
         const av = $("#revAvt" + i);
         if (av) {
-          if (r.avatar) {
-            av.innerHTML = `<img src="${esc(r.avatar)}" alt="">`;
+          const avUrl = safeImgUrl(r.avatar);
+          if (avUrl) {
+            av.innerHTML = `<img src="${esc(avUrl)}" alt="">`;
             av.style.background = "transparent";
           } else {
             const initials = String(r.name || "?").replace(/^(Chị|Anh|Cô|Chú|Bác)\s+/i, "").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
@@ -142,10 +153,8 @@
     try {
       const [catSnap, prodSnap] = await Promise.all([
         db.collection("categories").get(),
-        // Chỉ lấy món còn hàng (stock > 0): trước đây tải hết 1.000+ món rồi
-        // mới lọc ở máy khách nên lần mở web đầu tiên chậm; món hết hàng
-        // vốn đã bị lọc bỏ ở dưới nên truy vấn này không đổi món nào lên web.
-        db.collection("products").where("stock", ">", 0).get(),
+        // Đọc kho công khai publicProducts (chỉ gồm trường hiển thị, không có giá vốn/lô/HSD).
+        db.collection("publicProducts").where("stock", ">", 0).get(),
       ]);
       categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       // Loại hàng bị tắt trong tab "Web bán hàng" của app (shopVisible === false)
@@ -182,8 +191,9 @@
       matchKeywords([p.name, p.code, catName(p.categoryId)], query));
   }
   function cardHTML(p) {
+    const imgUrl = safeImgUrl(p.image);
     return `<div class="card" data-id="${esc(p.id)}">
-      <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : "🖼️"}</div>
+      <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(p.name)}" loading="lazy">` : "🖼️"}</div>
       <div class="body">
         <div class="name">${esc(p.name)}</div>
         <div class="price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
@@ -276,9 +286,10 @@
     detailId = id;
     detailQty = 1;
     const step = qtyStep(p.unit);
+    const imgUrl = safeImgUrl(p.image);
     $("#detailSheet").innerHTML = `
       <button class="close-x" type="button" data-close="detailModal">✕</button>
-      ${p.image ? `<img class="detail-img" src="${esc(p.image)}" alt="${esc(p.name)}">` : `<div class="detail-img-ph">🖼️</div>`}
+      ${imgUrl ? `<img class="detail-img" src="${esc(imgUrl)}" alt="${esc(p.name)}">` : `<div class="detail-img-ph">🖼️</div>`}
       <h2 style="margin-top:12px">${esc(p.name)}</h2>
       <div class="muted">${esc(p.code)} · ${esc(catName(p.categoryId))}</div>
       <div class="detail-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
@@ -291,7 +302,7 @@
       <button class="btn btn-primary" type="button" id="dAdd">Thêm vào giỏ</button>`;
     $("#detailModal").hidden = false;
     syncBodyLock();
-    const upd = () => { $("#dQty").textContent = `${fmtQty(detailQty)} ${esc(p.unit)}`; };
+    const upd = () => { $("#dQty").textContent = `${fmtQty(detailQty)} ${p.unit || ""}`; };
     $("#dMinus").onclick = () => { detailQty = roundQty(Math.max(step, detailQty - step)); upd(); };
     $("#dPlus").onclick = () => { detailQty = roundQty(Math.min(Number(p.stock) || 0, detailQty + step)); upd(); };
     $("#dAdd").onclick = () => { addToCart(p.id, detailQty); closeModal("detailModal"); };
@@ -304,13 +315,13 @@
     const max = Number(p.stock) || 0;
     const cur = cartQty(id);
     const next = roundQty(Math.min(max, cur + qty));
-    if (next <= cur) { toast(`Món này chỉ còn ${fmtQty(max)} ${esc(p.unit)}.`); return; }
+    if (next <= cur) { toast(`Món này chỉ còn ${fmtQty(max)} ${p.unit || ""}.`); return; }
     const line = cart.find((x) => x.productId === id);
     if (line) line.qty = next; else cart.push({ productId: id, qty: next });
     saveCart();
     renderCartBtn();
-    if (cur + qty > max) toast(`Chỉ còn ${fmtQty(max)} ${esc(p.unit)} ${p.name} — đã thêm hết số còn lại vào giỏ.`);
-    else toast(`Đã thêm ${fmtQty(next - cur)} ${esc(p.unit)} ${p.name} vào giỏ.`);
+    if (cur + qty > max) toast(`Chỉ còn ${fmtQty(max)} ${p.unit || ""} ${p.name} — đã thêm hết số còn lại vào giỏ.`);
+    else toast(`Đã thêm ${fmtQty(next - cur)} ${p.unit || ""} ${p.name} vào giỏ.`);
   }
   function setCartQty(id, qty) {
     const p = prodById(id);
@@ -344,8 +355,9 @@
       const p = prodById(l.productId);
       if (!p) return "";
       const step = qtyStep(p.unit);
+      const imgUrl = safeImgUrl(p.image);
       return `<div class="cart-line">
-        <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
+        <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</div>
         <div class="info">
           <div class="nm">${esc(p.name)}</div>
           <div class="pr">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
@@ -417,7 +429,7 @@
       const p = prodById(l.productId);
       if (!p) { err.textContent = "Có món trong giỏ đã hết hàng, giỏ đã tự cập nhật lại."; renderCartLines(); renderCartBtn(); return; }
       if (l.qty > (Number(p.stock) || 0)) {
-        err.textContent = `Món ${p.name} chỉ còn ${fmtQty(p.stock)} ${esc(p.unit)} — giảm số lượng rồi đặt lại.`;
+        err.textContent = `Món ${p.name} chỉ còn ${fmtQty(p.stock)} ${p.unit || ""} — giảm số lượng rồi đặt lại.`;
         return;
       }
       items.push({ productId: p.id, code: p.code || "", name: p.name, price: p.price, qty: l.qty, unit: p.unit, image: p.image || "" });
