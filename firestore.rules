@@ -1,31 +1,146 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Trang bán hàng cho khách (shop): khách đọc công
-    // khai danh mục + hàng hóa để xem giá và đặt đơn. Khách KHÔNG thấy
-    // giá vốn, lô, hạn sử dụng hay bất cứ dữ liệu nào khác.
-    match /categories/{doc} { allow read: if true; }
-    match /products/{doc} { allow read: if true; }
-    // Cài đặt giao diện web (ảnh bìa, slogan, logo, tên, giới thiệu, đánh
-    // giá): khách đọc công khai để trang bán hàng (kể cả trên điện thoại)
-    // hiển thị đúng nội dung Sếp chỉnh trong tab Cài đặt Website.
-    match /shopSettings/{doc} { allow read: if true; }
-    // Khách đặt đơn: chỉ được TẠO đơn mới trong onlineOrders, không đọc /
-    // sửa / xóa (kể cả đơn của chính mình). Nhân viên đã đăng nhập mới
-    // xem, xác nhận và hủy đơn. Đơn tạo phải đủ các trường bắt buộc và
-    // trạng thái "chờ xác nhận", tối đa 50 món/đơn (chống spam đơn rác).
+    // Kiểm tra quyền Quản trị ở tầng máy chủ: kiểm tra tài khoản gốc
+    // admin@komati.local, hồ sơ employees theo UID, hoặc bảng ánh xạ staffEmails.
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'admin@komati.local'
+        || (exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+            && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.role == 'Quản trị')
+        || (request.auth.token.email != null
+            && exists(/databases/$(database)/documents/staffEmails/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/staffEmails/$(request.auth.token.email)).data.role == 'Quản trị')
+      );
+    }
+
+    // Kiểm tra nhân viên nội bộ đã được Quản trị cấp hồ sơ (chặn người ngoài
+    // tự gọi Firebase Auth signUp để lấy request.auth != null).
+    function isStaff() {
+      return isAdmin() || (request.auth != null && (
+        exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+        || (request.auth.token.email != null
+            && exists(/databases/$(database)/documents/staffEmails/$(request.auth.token.email)))
+      ));
+    }
+
+    // Bảng ánh xạ email -> vai trò nhân viên: user đăng nhập được đọc,
+    // chỉ Quản trị được tạo / sửa / xóa.
+    match /staffEmails/{email} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // Trang bán hàng cho khách (shop): khách chỉ đọc công khai categories,
+    // publicProducts (chỉ trường công khai, KHÔNG có giá vốn/lô/HSD) và shopSettings.
+    // Nhân viên chỉ được tạo/cập nhật; chỉ Quản trị mới được xóa.
+    match /categories/{doc} {
+      allow read: if true;
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /publicProducts/{doc} {
+      allow read: if true;
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /shopSettings/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Hàng hóa đầy đủ (có giá vốn, lô, HSD): chỉ nhân viên nội bộ đọc/tạo/sửa;
+    // chỉ Quản trị mới được xóa.
+    match /products/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Hồ sơ nhân viên & cài đặt cửa hàng: nhân viên nội bộ chỉ được đọc;
+    // chỉ Quản trị mới được tạo / sửa / xóa (chống nhân viên tự nâng quyền).
+    match /employees/{doc} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+    match /settings/{doc} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    // Đơn hàng, khách hàng, sổ quỹ: nhân viên nội bộ đọc/tạo/cập nhật;
+    // quyền xóa chỉ dành cho Quản trị.
+    match /orders/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /customers/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /cashEntries/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Khách đặt đơn: chỉ được TẠO đơn mới trong onlineOrders với đúng tập
+    // trường hợp lệ và giới hạn độ dài chống spam. Nhân viên nội bộ xem và
+    // cập nhật; chỉ Quản trị mới được xóa đơn online.
     match /onlineOrders/{doc} {
       allow create: if request.resource.data.keys().hasAll(['customerName', 'customerPhone', 'items', 'total', 'status'])
+        && request.resource.data.keys().hasOnly([
+          'code', 'customerName', 'customerPhone', 'customerAddress', 'note',
+          'deliveryMethod', 'payment', 'items', 'total', 'shipFee',
+          'status', 'createdAt', 'source'
+        ])
         && request.resource.data.status == 'chờ xác nhận'
+        && request.resource.data.items is list
         && request.resource.data.items.size() >= 1
-        && request.resource.data.items.size() <= 50;
-      allow read, update, delete: if request.auth != null;
+        && request.resource.data.items.size() <= 50
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && (!('shipFee' in request.resource.data) || (request.resource.data.shipFee is number && request.resource.data.shipFee >= 0))
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 1
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.size() >= 1
+        && request.resource.data.customerPhone.size() <= 20
+        && (!('customerAddress' in request.resource.data) || (request.resource.data.customerAddress is string && request.resource.data.customerAddress.size() <= 300))
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500))
+        && (!('code' in request.resource.data) || (request.resource.data.code is string && request.resource.data.code.size() <= 40))
+        && (!('deliveryMethod' in request.resource.data) || (request.resource.data.deliveryMethod is string && request.resource.data.deliveryMethod.size() <= 30))
+        && (!('payment' in request.resource.data) || (request.resource.data.payment is string && request.resource.data.payment.size() <= 30))
+        && (!('source' in request.resource.data) || (request.resource.data.source is string && request.resource.data.source.size() <= 30));
+      allow read, update: if isStaff();
+      allow delete: if isAdmin();
     }
-    // Còn lại (khách hàng, đơn bán, sổ quỹ, nhân viên, phiếu nhập, kiểm
-    // kho, nhật ký...) chỉ người đã đăng nhập (nhân viên cửa hàng) mới
-    // đọc/ghi. Phân quyền chi tiết theo vai trò nằm ở app (js/auth.js).
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // Đơn đặt trước, phiếu nhập kho, kiểm kho, thay đổi tồn kho, nhật ký:
+    // nhân viên nội bộ đọc/tạo/cập nhật; chỉ Quản trị mới được xóa.
+    match /preOrders/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /stockIns/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /stockChecks/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /stockChanges/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /activity/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Token thông báo đẩy: chỉ nhân viên nội bộ đọc/ghi.
+    match /pushTokens/{doc} {
+      allow read, create, update, delete: if isStaff();
     }
   }
 }

@@ -61,13 +61,13 @@ h3 { font-size: 16px; margin: 0; }
 #posBtn:hover { background: linear-gradient(135deg, #f97316, #ea580c); }
 .logout-icon { width: 28px; height: 28px; vertical-align: middle; }
 .logout-icon-dark { filter: invert(1); }
-/* Icon bánh răng Sếp tải lên (v139): dùng trong tab Cài đặt Website
+/* Icon bánh răng Sếp tải lên (v183-dev): dùng trong tab Cài đặt Website
    ở thanh trên (bản trắng trên nền xanh) và trong menu Khác (bản đen
    trên nền trắng), cỡ nhỏ gọn như các icon khác. */
 .nav-gear-icon { width: 16px; height: 16px; vertical-align: -2px; filter: invert(1); }
 .menu-gear-icon { width: 18px; height: 18px; vertical-align: -3px; }
 /* Ngày giao đơn đặt hàng: máy tính hiện đủ ngày + giờ, điện thoại chỉ
-   hiện ngày/tháng/năm (v139). */
+   hiện ngày/tháng/năm (v183-dev). */
 .pre-date-short { display: none; }
 .topbar #logoutBtn { display: inline-flex; align-items: center; justify-content: center; }
 .btn-ghost { background: transparent; color: var(--muted); }
@@ -75,15 +75,35 @@ h3 { font-size: 16px; margin: 0; }
 .btn-sm { padding: 6px 10px; font-size: 13px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
-/* ---------- Đăng nhập ---------- */
-.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(160deg, #0b5ed7, #083d8f); }
-.login-card { background: #fff; border-radius: 16px; padding: 32px 28px; width: 100%; max-width: 380px; box-shadow: 0 12px 40px rgba(0,0,0,.25); text-align: center; }
-.login-logo { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 16px; background: var(--blue); color: #fff; font-size: 36px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
-.login-card h1 { margin: 0; font-size: 26px; letter-spacing: 2px; }
-.login-sub { color: var(--muted); margin: 6px 0 20px; font-size: 14px; }
+/* ---------- Đăng nhập (đồng bộ nhận diện hệ sinh thái KOMATI) ---------- */
+.login-screen { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 15% 10%, #dbeafe 0, transparent 34%), linear-gradient(145deg, #eff6ff, #f8fafc 58%, #f4f6f9); }
+.login-card { background: rgba(255, 255, 255, .96); border: 1px solid #e2e8f0; border-radius: 24px; padding: 30px; width: 100%; max-width: 430px; box-shadow: 0 10px 30px rgba(15, 23, 42, .08); text-align: center; }
+.login-logo { width: 84px; height: 84px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; }
+.login-logo img { width: 100%; height: 100%; display: block; object-fit: contain; border-radius: 20px; }
+.login-card h1 { margin: 0 0 8px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: #17211f; }
+.login-sub { color: #64748b; margin: -2px 0 18px; font-size: 14px; text-align: center; }
 .login-card form { text-align: left; }
-.login-card label, .card label { display: block; margin: 12px 0; font-size: 14px; font-weight: 500; }
-.login-card input[type=text], .login-card input[type=password],
+.login-card label { display: block; margin: 14px 0; font-size: 14.5px; font-weight: 700; color: #17211f; }
+.login-card input[type=text], .login-card input[type=password] {
+  width: 100%; padding: 12px 13px; margin-top: 7px; border: 1px solid #cfd8e3; border-radius: 12px; font-size: 15px; background: #f8fafc; color: #17211f; outline: none; transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.login-card input[type=text]:focus, .login-card input[type=password]:focus {
+  background: #fff; border-color: #0052d1; box-shadow: 0 0 0 3px rgba(0, 82, 209, .14);
+}
+.login-card .remember { margin: 14px 0 16px; font-weight: 500 !important; color: #17211f; font-size: 14.5px; }
+.login-card .remember input[type=checkbox] { width: 17px; height: 17px; accent-color: #0052d1; margin: 0; }
+.login-card .btn-primary { background: #0052d1; height: 46px; border-radius: 12px; font-size: 15px; font-weight: 700; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; }
+.login-card .btn-primary:hover { background: #0041a8; }
+.login-card .password-wrap { margin-top: 7px; }
+.login-card .eye-btn { right: 8px; color: #64748b; }
+.login-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; }
+.login-update-btn { padding: 9px 14px; border-radius: 12px; border: 1px solid #dfe8e5; background: #fff; color: #17211f; font-size: 13.5px; font-weight: 700; white-space: nowrap; }
+.login-update-btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+@media (max-width: 480px) {
+  .login-screen { padding: 14px; }
+  .login-card { padding: 24px 20px; }
+}
+.card label { display: block; margin: 12px 0; font-size: 14px; font-weight: 500; }
 .card input[type=text], .card input[type=number], .card input[type=date], .card input[type=tel], .card select, .card textarea,
 .modal-card input[type=text], .modal-card input[type=number], .modal-card input[type=date], .modal-card input[type=tel], .modal-card input[type=password], .modal-card select, .modal-card textarea {
   width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
@@ -110,7 +130,7 @@ h3 { font-size: 16px; margin: 0; }
 .modal-card .form-row > * { min-width: 0; }
 .remember, .check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
 .login-note { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
-.login-version { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; text-align: center; }
+.login-version { font-size: 13px; color: #64748b; margin: 0; text-align: left; }
 .password-wrap { position: relative; display: block; margin-top: 5px; }
 .password-wrap input { margin-top: 0 !important; padding-right: 42px !important; }
 .eye-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; font-size: 18px; cursor: pointer; padding: 4px 6px; color: var(--muted); }
@@ -124,7 +144,7 @@ button { cursor: pointer; user-select: none; }
 .topbar { background: var(--blue); color: #fff; position: sticky; top: 0; z-index: 20; }
 .topbar-inner { max-width: 1720px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 0 16px; height: 56px; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; letter-spacing: 1px; cursor: pointer; }
-.brand-mark { width: 32px; height: 32px; border-radius: 8px; background: #fff; color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.brand-mark { width: 32px; height: 32px; border-radius: 9px; display: block; object-fit: contain; flex: none; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
 .topnav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .topnav::-webkit-scrollbar { display: none; }
 .nav-tab { background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
@@ -288,7 +308,7 @@ body.modal-open { overflow: hidden; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 8px; }
 .perm-grid label { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; margin: 4px 0 !important; }
 .file-row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
-/* Ô ảnh hàng hóa trong form (v136): dùng div thay cho <label> để nhấn
+/* Ô ảnh hàng hóa trong form (v180-dev): dùng div thay cho <label> để nhấn
    vào chữ "Ảnh hàng hóa" hay "Chưa có ảnh" không mở hộp chọn file — trước
    đây cả vùng là <label> nên trình duyệt chuyển mọi cú nhấn sang ô file ẩn.
    Kiểu hiển thị giữ y như label trong form (block, lề, cỡ chữ). */
@@ -471,9 +491,9 @@ select.mini-input { width: auto; }
 .receipt .c { text-align: center; }
 .receipt .r { display: flex; justify-content: space-between; }
 .receipt hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
-/* Hóa đơn 80mm kiểu 2 dòng (v121): tên món 1 dòng (dài tự xuống dòng),
+/* Hóa đơn 80mm kiểu 2 dòng (v145-dev): tên món 1 dòng (dài tự xuống dòng),
    dòng dưới là Giá — SL — Thành tiền; dòng "Số lượng sản phẩm" ở phần tổng
-   để nhân viên kiểm lại. Thay bảng 4 cột cũ (v120). */
+   để nhân viên kiểm lại. Thay bảng 4 cột cũ (v144-dev). */
 .rc-head, .rc-line { display: flex; }
 .rc-head { font-weight: 700; border-bottom: 1px solid #000; padding-bottom: 2px; margin-bottom: 2px; }
 .rc-head span:first-child, .rc-price { flex: 1; text-align: left; }
@@ -546,7 +566,7 @@ select.mini-input { width: auto; }
   #view-products .tbl th, #view-products .tbl td { padding: 6px 4px; }
   #view-products .tbl td .link-btn { display: block; padding: 4px 0; }
   #view-products .tbl td .link-btn + .link-btn { margin-top: 4px; }
-  /* Điện thoại: tên và đơn vị nằm sát nhau (v137) — bỏ dòng trống do
+  /* Điện thoại: tên và đơn vị nằm sát nhau (v181-dev) — bỏ dòng trống do
      <br> sau tên (tên là khối nên <br> thành 1 dòng trắng ~18px), đơn vị
      nằm ngay dưới tên. Nút thao tác bóp lại 1 ít (đệm 6→4px, cách nhau
      6→4px): vẫn đủ tách để không nhấn nhầm, nhưng gọn hơn trước. */
@@ -586,7 +606,7 @@ select.mini-input { width: auto; }
   /* Điện thoại: biểu đồ gọn lại cho cân với 4 ô thống kê phía trên, vừa màn hình. */
   .bar-chart { height: 120px; gap: 2px; overflow-x: visible; }
   .bar-col { flex: 1 1 0; min-width: 0; position: relative; cursor: pointer; }
-  /* Điện thoại: khung biểu đồ không được phình ra khỏi màn hình (v135)
+  /* Điện thoại: khung biểu đồ không được phình ra khỏi màn hình (v179-dev)
      — các ô lưới phải co được (min-width: 0): nhãn số tiền ~20px trong cột
      ~9px làm nội dung rộng ~500px, đẩy khung ra ngoài màn hình. Chỉ hiện
      số tiền của hôm nay; chạm vào cột nào thì hiện số tiền cột đó dạng thẻ
@@ -730,7 +750,7 @@ select.mini-input { width: auto; }
 .pv-group-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: #173d1b; }
 .pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pv-card { background: #fff; border: 1px solid #e9e6df; border-radius: 16px; overflow: hidden; }
-/* Ảnh món hàng trong xem trước (v117): contain để hiện đủ sản phẩm,
+/* Ảnh món hàng trong xem trước (v140-dev): contain để hiện đủ sản phẩm,
    không cắt; nền trắng cho phần trống. */
 .pv-thumb { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 28px; }
 .pv-thumb img { width: 100%; height: 100%; object-fit: contain; }
@@ -775,9 +795,9 @@ select.mini-input { width: auto; }
 #view-onlineOrders .period-picker .btn { display: inline-flex; align-items: center; justify-content: center; }
 .online-icon-btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
 /* Nút làm mới đang tải: chỉ hiện đồng hồ cát xoay ngay trong ô, không
-   hiện chữ (v142). Xong thì JS trả lại đúng HTML gốc (kèm span nhãn)
-   nên điện thoại không bao giờ bị kẹt chữ "Làm mới" sau khi làm mới
-   — lỗi này do textContent trước đây xóa mất span nhãn. */
+   hiện chữ (v186-dev). Xong thì JS trả lại đúng HTML gốc (kèm span
+   nhãn) nên điện thoại không bao giờ bị kẹt chữ "Làm mới" sau khi
+   làm mới — lỗi này do textContent trước đây xóa mất span nhãn. */
 .btn-spin { display: inline-block; animation: btn-spin 0.9s linear infinite; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 /* Nút "Mở trang bán hàng" cho nhân viên ở tab Đơn online (v104):
@@ -1002,9 +1022,7 @@ select.mini-input { width: auto; }
   #preTbl td:last-child .link-btn { display: block; padding: 2px 0; white-space: normal; }
 }
 
-
-
-/* ===== Điện thoại (v138): đầu tab Đơn online + Sổ quỹ =====
+/* ===== Điện thoại (v182-dev): đầu tab Đơn online + Sổ quỹ =====
    Đơn online: 4 nút trước đây nằm 1 dòng nowrap (quy tắc nowrap ở trên
    vô hiệu hóa wrap) nên tràn tới 467px trên màn hình 390px. Chia 2 dòng:
    dòng 1 Làm mới + ô thả ngày tháng, dòng 2 lựa chuông + Thử chuông.
@@ -1028,7 +1046,7 @@ select.mini-input { width: auto; }
   #view-cashbook .head-actions { order: 3; flex: 1 1 100%; margin-left: 0; justify-content: center; }
 }
 
-/* ===== Điện thoại (v139): đầu tab Khách hàng + Đơn đặt hàng =====
+/* ===== Điện thoại (v183-dev): đầu tab Khách hàng + Đơn đặt hàng =====
    Khách hàng: 4 nút trước đây chiếm 424px trên màn hình 390px. 3 nút
    đầu chỉ còn icon (Tải lại ⟳, Import ⇪, Tải file ⇩), nút +Khách hàng
    giữ nguyên và chiếm phần còn lại của hàng.
@@ -1047,11 +1065,11 @@ select.mini-input { width: auto; }
   #view-preOrders .pre-date-short { display: inline; }
 }
 
-/* ===== Điện thoại (v140): đầu tab Đơn hàng + Đơn online =====
+/* ===== Điện thoại (v184-dev): đầu tab Đơn hàng + Đơn online =====
    Đơn hàng: chữ Đơn hàng + ô thả ngày tháng + nút làm mới (chỉ còn
    icon) chung 1 dòng. Ô ngày tùy chọn (khi hiện) xuống dòng riêng
    trong nhóm chọn ngày.
-   Đơn online: thay bố cục 2 dòng của v138. Ô thả ngày tháng gọn lại,
+   Đơn online: thay bố cục 2 dòng của v182. Ô thả ngày tháng gọn lại,
    lên cùng hàng với chữ Đơn online (giống tab Tổng quan); dòng dưới
    là Làm mới (icon) + lựa chuông (bóp lại) + Thử chuông chung 1 dòng.
    Dùng display:contents để các nút trong nhóm chọn ngày tham gia
@@ -1073,7 +1091,7 @@ select.mini-input { width: auto; }
   #view-onlineOrders #onlineShopLinkBtn { order: 7; flex: none; }
 }
 
-/* ===== Điện thoại (v141): nút làm mới vuông + đầu tab Khách hàng =====
+/* ===== Điện thoại (v185-dev): nút làm mới vuông + đầu tab Khách hàng =====
    Đơn hàng: nút làm mới vào trong (đứng trước ô ngày), ô thả ngày
    tháng ra ngoài sát mép phải giống tab Tổng quan; vẫn chung 1 dòng.
    Nút làm mới (Đơn hàng + Đơn online) thành nút vuông 40px, cao bằng

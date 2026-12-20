@@ -3,16 +3,21 @@
  * khi mất mạng — để bản mới lên máy trong vòng vài chục giây, không còn bị
  * kẹt ở bản cũ như thời cache-first (bài học từ app chấm công + KOMATI v18).
  * QUAN TRỌNG: tăng số phiên bản CACHE sau MỖI lần deploy. */
-const CACHE = "komati-v143";
+const CACHE = "komati-v193";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
-  "./icons/icon.svg",
+  "./icons/favicon-32.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-maskable-512.png",
   "./js/template.js",
   "./js/db.js",
   "./js/auth.js",
+  "./js/vendor/html2canvas.min.js",
   "./js/app.js",
   "./js/pos.js",
   "./js/vendor/html5-qrcode.min.js",
@@ -31,8 +36,8 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
-  // Không cache dữ liệu Firebase / Google Fonts — luôn lấy mới.
-  if (url.hostname.includes("firestore.googleapis.com") || url.hostname.includes("firebaseio.com") || url.hostname.includes("googleapis.com") || url.hostname.includes("gstatic.com")) {
+  // Không cache dữ liệu Firebase / Google Fonts / version.json — luôn lấy mới.
+  if (url.hostname.includes("firestore.googleapis.com") || url.hostname.includes("firebaseio.com") || url.hostname.includes("googleapis.com") || url.hostname.includes("gstatic.com") || url.pathname.endsWith("/version.json")) {
     e.respondWith(fetch(e.request));
     return;
   }
@@ -40,8 +45,10 @@ self.addEventListener("fetch", (e) => {
   // thì dùng bản đã lưu để vẫn dùng offline được.
   e.respondWith(
     fetch(e.request).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(e.request, copy));
+      if (res && res.ok && res.type === "basic") {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy));
+      }
       return res;
     }).catch(() => caches.match(e.request).then((hit) => hit || caches.match("./index.html")))
   );
