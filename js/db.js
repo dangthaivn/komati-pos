@@ -152,37 +152,67 @@ const DB = (() => {
   }
 
   // ---- Firestore (khi đã cấu hình) ----
+  const HISTORY_DAYS = 60;
+  const DATE_FILTERED_COLS = new Set(["orders", "cashEntries", "stockIns", "stockChecks"]);
+  let fullHistoryLoaded = false;
+  function cutoffDateStr(days = HISTORY_DAYS) {
+    const d = new Date();
+    d.setDate(d.getDate() - days);
+    const p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  let historyCutoff = cutoffDateStr(HISTORY_DAYS);
+
   async function initFirebase() {
     if (!FIREBASE_READY || typeof firebase === "undefined") return false;
     try {
       if (!firebase.apps.length) firebase.initializeApp(window.KOMATI_FIREBASE_CONFIG);
       fs = firebase.firestore();
+      // Bật bộ nhớ đệm ngoại tuyến (IndexedDB) để giảm lượt đọc lặp lại khi F5 / mở lại PWA.
+      // Bọc try/catch vì tab ẩn danh hoặc trình duyệt cũ có thể không hỗ trợ.
+      try {
+        fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+      } catch (e) { /* bỏ qua nếu trình duyệt không hỗ trợ persistence */ }
       return true;
     } catch (e) { console.warn("Firebase init lỗi:", e); return false; }
   }
-  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "preOrders", "cashEntries", "stockIns", "stockChecks", "activity"];
-  async function loadFromFirestore() {
-    const data = { meta: { version: 1 } };
-    // Đọc song song cho nhanh (trước đây đọc tuần tự từng collection nên
-    // lần đăng nhập đầu mất hàng chục giây).
+  // Bỏ "preOrders" khỏi lần đọc ban đầu vì đã có listener onSnapshot riêng ở js/app.js.
+  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "activity"];
+  function fetchCollectionSnap(coll, loadFull) {
+    if (coll === "activity") {
+      return fs.collection("activity").orderBy("time", "desc").limit(100).get();
+    }
+    if (!loadFull && DATE_FILTERED_COLS.has(coll)) {
+      return fs.collection(coll).where("date", ">=", historyCutoff).get();
+    }
+    return fs.collection(coll).get();
+  }
+  function normalizeCategories(list) {
+    const catOrderOf = (c) => (typeof c.catOrder === "number" ? c.catOrder : 1e9);
+    list.sort((a, b) => catOrderOf(a) - catOrderOf(b) || String(a.name || "").localeCompare(String(b.name || "")));
+  }
+  async function loadFromFirestore(loadFull = false) {
+    historyCutoff = cutoffDateStr(HISTORY_DAYS);
+    const useFull = !!loadFull || fullHistoryLoaded;
+    const data = { meta: { version: 1 }, preOrders: (store && Array.isArray(store.preOrders)) ? store.preOrders : [] };
+    const colList = COLS.filter((c) => c !== "settings");
+    // Đọc song song các collection (nhóm lịch sử mặc định chỉ lấy 60 ngày gần nhất, activity giới hạn 100).
     const [settingsDoc, seedMarker, ...snaps] = await withTimeout(Promise.all([
       fs.collection("settings").doc("store").get(),
       fs.collection("settings").doc("seed").get(),
-      ...COLS.filter((c) => c !== "settings").map((c) => fs.collection(c).get()),
+      ...colList.map((c) => fetchCollectionSnap(c, useFull)),
     ]), 15000, "Tải dữ liệu cửa hàng quá lâu. Kiểm tra mạng rồi thử lại.");
-    COLS.filter((c) => c !== "settings").forEach((c, i) => {
+    colList.forEach((c, i) => {
       data[c] = snaps[i].docs.map((d) => ({ id: d.id, ...d.data() }));
     });
+    if (useFull) fullHistoryLoaded = true;
     data.settings = settingsDoc.exists ? settingsDoc.data() : seed().settings;
     if (!seedMarker.exists) {
-      // Bảo vệ dữ liệu thật: nếu Firestore đã có sản phẩm/khách hàng/đơn hàng/nhóm hàng
-      // thì tuyệt đối KHÔNG ghi đè hay chèn thêm dữ liệu mẫu, chỉ đánh dấu seed đã xong.
+      // Bảo vệ dữ liệu thật: nếu Firestore đã có dữ liệu thì tuyệt đối không ghi dữ liệu mẫu.
       const hasRealData = data.products.length > 0 || data.customers.length > 0 || data.orders.length > 0 || data.categories.length > 0;
       if (hasRealData) {
         fs.collection("settings").doc("seed").set({ done: true, at: new Date().toISOString() }).catch(() => {});
       } else {
-        // Lần đầu nối Firebase trên kho hoàn toàn trống: ghi dữ liệu mẫu rồi đánh dấu xong.
-        // Bọc try/catch để không lỗi nếu nhân viên thường đăng nhập trước Admin.
         try {
           const s = seed();
           s.products.forEach(ensureLots);
@@ -199,16 +229,9 @@ const DB = (() => {
     }
     data.products.forEach(ensureLots);
     await backfillActivity(data);
-    // Firestore trả collection về không theo thứ tự: xếp nhật ký mới nhất
-    // trước để "Hoạt động gần đây" luôn hiện hoạt động mới nhất (kể cả
-    // nhập hàng mới). Không xếp thì slice(0,12) ở Tổng quan lấy 12 mục
-    // ngẫu nhiên — toàn hoạt động cũ từ mấy ngày trước.
+    // Xếp nhật ký mới nhất trước để "Hoạt động gần đây" luôn hiện đúng thứ tự.
     if (Array.isArray(data.activity)) data.activity.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
-    // Thứ tự nhóm hàng (tab Hàng hóa): xếp theo catOrder, chưa có thì xếp
-    // sau rồi theo tên. Nhóm nào chưa có catOrder thì ghi lại theo thứ tự
-    // hiện tại (chỉ 1 lần) để lần sau thứ tự ổn định.
-    const catOrderOf = (c) => (typeof c.catOrder === "number" ? c.catOrder : 1e9);
-    data.categories.sort((a, b) => catOrderOf(a) - catOrderOf(b) || String(a.name || "").localeCompare(String(b.name || "")));
+    normalizeCategories(data.categories);
     if (data.categories.some((c) => typeof c.catOrder !== "number")) {
       data.categories.forEach((c, i) => { c.catOrder = i; });
       await Promise.all(data.categories.map((c) => saveToFirestore("categories", c)));
@@ -380,12 +403,66 @@ const DB = (() => {
     store = await loadFromFirestore();
     return store;
   }
-  // Tải lại toàn bộ dữ liệu từ Firestore (dùng cho Kéo xuống để làm mới ở
-  // tab Đơn hàng). Chỉ đọc lại, không ghi gì thêm — backfill nhật ký chỉ
-  // chạy khi nhật ký đang trống nên lần tải lại thường không ghi gì cả.
+  // Tải lại toàn bộ dữ liệu từ Firestore (giữ tương thích cũ nếu cần).
   async function reload() {
     if (!fs) return false;
-    store = await loadFromFirestore();
+    store = await loadFromFirestore(fullHistoryLoaded);
+    return true;
+  }
+  // Tải chọn lọc đúng các collection được chỉ định để tiết kiệm lượt đọc Firestore
+  // thay vì tải sạch toàn bộ 10 collection.
+  async function reloadCollections(collections) {
+    if (!fs) return false;
+    const list = [...new Set((collections || []).filter(Boolean))];
+    if (!list.length) return false;
+    if (!store) store = emptyShell();
+    historyCutoff = cutoffDateStr(HISTORY_DAYS);
+    const snaps = await withTimeout(Promise.all(list.map((c) => {
+      if (c === "settings") return fs.collection("settings").doc("store").get();
+      return fetchCollectionSnap(c, fullHistoryLoaded);
+    })), 15000, "Tải dữ liệu quá lâu. Kiểm tra mạng rồi thử lại.");
+    list.forEach((c, i) => {
+      if (c === "settings") {
+        if (snaps[i].exists) store.settings = snaps[i].data();
+        return;
+      }
+      const rows = snaps[i].docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (c === "products") rows.forEach(ensureLots);
+      else if (c === "categories") normalizeCategories(rows);
+      else if (c === "activity") rows.sort((a, b) => String(b.time || "").localeCompare(String(a.time || "")));
+      store[c] = rows;
+    });
+    return true;
+  }
+  // Đọc trực tiếp duy nhất 1 document từ Firestore và cập nhật lại vào store cục bộ
+  // (ví dụ lấy số nợ mới nhất của 1 khách trước khi thu nợ: chỉ tốn 1 read).
+  async function getDoc(coll, id) {
+    if (!fs || !coll || !id) {
+      const arr = store && store[coll];
+      return Array.isArray(arr) ? (arr.find((x) => x.id === id) || null) : null;
+    }
+    const snap = await withTimeout(fs.collection(coll).doc(id).get(), 15000, "Tải dữ liệu quá lâu. Kiểm tra mạng rồi thử lại.");
+    if (!snap.exists) return null;
+    const item = { id: snap.id, ...snap.data() };
+    if (coll === "products") ensureLots(item);
+    if (store && Array.isArray(store[coll])) {
+      const idx = store[coll].findIndex((x) => x.id === id);
+      if (idx >= 0) store[coll][idx] = item; else store[coll].push(item);
+    }
+    return item;
+  }
+  // Tải toàn bộ lịch sử cũ hơn 60 ngày cho các collection phát sinh theo ngày
+  // (orders, cashEntries, stockIns, stockChecks) khi người dùng cần đối soát/xem báo cáo cũ.
+  async function loadFullHistory() {
+    if (!fs) { fullHistoryLoaded = true; return false; }
+    if (fullHistoryLoaded) return true;
+    const targets = ["orders", "cashEntries", "stockIns", "stockChecks"];
+    const snaps = await withTimeout(Promise.all(targets.map((c) => fs.collection(c).get())), 20000, "Tải lịch sử cũ quá lâu. Kiểm tra mạng rồi thử lại.");
+    if (!store) store = emptyShell();
+    targets.forEach((c, i) => {
+      store[c] = snaps[i].docs.map((d) => ({ id: d.id, ...d.data() }));
+    });
+    fullHistoryLoaded = true;
     return true;
   }
   function get() { return store; }
@@ -477,5 +554,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, syncAllStaffEmails };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, reloadCollections, getDoc, loadFullHistory, isFullHistoryLoaded: () => fullHistoryLoaded, historyCutoffDate: () => historyCutoff, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, syncAllStaffEmails };
 })();

@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v193";
+const APP_VERSION = "v194";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -178,9 +178,11 @@ function enterApp() {
   applyPermissions();
   showView("dashboard");
   checkExpiry();
-  refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
+  // Bỏ gọi refreshOnlineBadge() thừa ở đây vì startOnlineOrderListener() ngay dưới
+  // sẽ nhận snapshot ban đầu và tự cập nhật badge (giảm 1 lần đọc thừa lúc mở app).
   startOnlineOrderListener(); // nghe đơn online mới theo thời gian thực.
   startPreOrderReminders(); // nhắc đơn đặt hàng trước 1 ngày / 1 giờ.
+  syncOldHistoryButtons();
   // Khi Quản trị đăng nhập: tự đồng bộ ngầm danh sách employees -> staffEmails
   // để toàn bộ nhân viên cũ (có doc ID emp_...) không bị khóa nhầm dưới rules isStaff().
   if (isAdminUser() && DB.isFirebase()) DB.syncAllStaffEmails().catch(() => {});
@@ -245,16 +247,27 @@ async function initPushNotifications() {
       platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "",
       updatedAt: new Date().toISOString(),
     });
-    // App đang mở: đơn mới tới thì hiện thông báo trong app + tải lại danh sách.
+    // App đang mở: hiện thông báo trong app; KHÔNG gọi DB.reload() toàn DB.
+    // Đơn online đã có onSnapshot tự cập nhật; chỉ đồng bộ chọn lọc products & orders
+    // với chống dội (throttle) tối thiểu 30 giây/lần để tránh đốt lượt đọc Firestore.
+    let fcmLastSyncAt = 0;
     messaging.onMessage(async (payload) => {
       const n = payload.notification || {};
-      notify(`${n.title || "Đơn hàng mới"}${n.body ? "\n" + n.body : ""}`);
+      const title = String(n.title || "Đơn hàng mới");
+      const body = String(n.body || "");
+      notify(`${title}${body ? "\n" + body : ""}`);
+      const txt = (title + " " + body).toLowerCase();
+      if (txt.includes("online")) return;
+      const now = Date.now();
+      if (now - fcmLastSyncAt < 30000) return;
+      fcmLastSyncAt = now;
       try {
-        await DB.reload();
+        await DB.reloadCollections(["products", "orders"]);
         if (currentView === "orders") renderOrders();
         else if (currentView === "dashboard") renderDashboard();
-        else if (currentView === "preOrders") renderPreOrders();
-      } catch (e) { /* dữ liệu cũ vẫn hiện, Sếp bấm Làm mới là được */ }
+        else if (currentView === "products") renderProducts();
+        else if (currentView === "pos" && typeof renderPOS === "function") renderPOS();
+      } catch (e) { /* dữ liệu cũ vẫn hiện, bấm Làm mới khi cần */ }
     });
   } catch (e) { console.warn("Không bật được thông báo đẩy:", e); }
 }
@@ -527,7 +540,13 @@ $("#periodSelect").addEventListener("change", (e) => {
   $("#periodDate").hidden = e.target.value !== "custom";
   if (e.target.value !== "custom") renderDashboard();
 });
-$("#periodDate").addEventListener("change", () => renderDashboard());
+$("#periodDate").addEventListener("change", async () => {
+  const val = $("#periodDate").value;
+  if (val && DB.isFirebase() && !DB.isFullHistoryLoaded() && val < DB.historyCutoffDate()) {
+    await ensureFullHistory(null, true);
+  }
+  renderDashboard();
+});
 
 /* ---------- Cảnh báo hạn sử dụng ---------- */
 // Nhãn hạn sử dụng: quá hạn thì báo ĐÃ HẾT HẠN (không hiện số âm), hết
@@ -2033,14 +2052,44 @@ function renderOrders() {
   }).join("");
   updateBulkBar("orders", orderSel, "hóa đơn");
 }
-// Tải lại đơn hàng từ Firestore (đơn nhân viên bán trên máy tính không tự
-// hiện lên điện thoại vì app chỉ tải dữ liệu 1 lần lúc đăng nhập).
+// Hiện/ẩn nút "Tải lịch sử cũ hơn 60 ngày" ở tab Đơn hàng và Sổ quỹ.
+function syncOldHistoryButtons() {
+  const show = DB.isFirebase() && !DB.isFullHistoryLoaded();
+  const b1 = $("#loadOldOrdersBtn"); if (b1) b1.hidden = !show;
+  const b2 = $("#loadOldCashBtn"); if (b2) b2.hidden = !show;
+}
+let loadingFullHistory = false;
+async function ensureFullHistory(btn, silent) {
+  if (!DB.isFirebase() || DB.isFullHistoryLoaded() || loadingFullHistory) return;
+  loadingFullHistory = true;
+  const orig = btn ? btn.innerHTML : "";
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải lịch sử cũ…"; }
+  try {
+    await DB.loadFullHistory();
+    syncOldHistoryButtons();
+    if (currentView === "orders") renderOrders();
+    else if (currentView === "cashbook") renderCashbook();
+    else if (currentView === "dashboard") renderDashboard();
+    if (!silent) notify("Đã tải đầy đủ lịch sử cũ hơn 60 ngày.");
+  } catch (e) {
+    notify("Không tải được lịch sử cũ. Kiểm tra mạng rồi thử lại.");
+  } finally {
+    loadingFullHistory = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+}
+const _loBtn = $("#loadOldOrdersBtn");
+if (_loBtn) _loBtn.addEventListener("click", (e) => ensureFullHistory(e.currentTarget, false));
+const _lcBtn = $("#loadOldCashBtn");
+if (_lcBtn) _lcBtn.addEventListener("click", (e) => ensureFullHistory(e.currentTarget, false));
+
+// Tải lại đơn hàng từ Firestore (chỉ tải riêng collection orders thay vì toàn DB).
 async function refreshOrders() {
   const btn = $("#refreshOrdersBtn");
   const orig = btn ? btn.innerHTML : "";
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
   try {
-    await DB.reload();
+    await DB.reloadCollections(["orders"]);
     renderOrders();
     notify("Đã cập nhật danh sách đơn hàng.");
   } catch (e) {
@@ -2049,15 +2098,13 @@ async function refreshOrders() {
   if (btn) { btn.disabled = false; btn.innerHTML = orig; }
 }
 $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
-// Tải lại khách hàng từ Firestore (khách vừa mua ghi nợ ở máy khác không
-// tự hiện lên máy này vì app chỉ tải dữ liệu 1 lần lúc đăng nhập — giống
-// nút Làm mới ở tab Đơn hàng và nút Làm mới hàng hóa ở quầy Bán hàng).
+// Tải lại khách hàng từ Firestore (chỉ tải riêng collection customers thay vì toàn DB).
 async function refreshCustomers() {
   const btn = $("#refreshCustomersBtn");
   const orig = btn ? btn.innerHTML : "";
   if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
   try {
-    await DB.reload();
+    await DB.reloadCollections(["customers"]);
     renderCustomers();
     notify("Đã cập nhật danh sách khách hàng.");
   } catch (e) {
@@ -2093,7 +2140,13 @@ $("#orderPeriodSelect").addEventListener("change", (e) => {
   $("#orderPeriodDate").hidden = e.target.value !== "custom";
   if (e.target.value !== "custom") renderOrders();
 });
-$("#orderPeriodDate").addEventListener("change", () => renderOrders());
+$("#orderPeriodDate").addEventListener("change", async () => {
+  const val = $("#orderPeriodDate").value;
+  if (val && DB.isFirebase() && !DB.isFullHistoryLoaded() && val < DB.historyCutoffDate()) {
+    await ensureFullHistory($("#loadOldOrdersBtn"), true);
+  }
+  renderOrders();
+});
 $("#orderTable").addEventListener("click", async (e) => {
   const cb = e.target.closest(".row-check");
   if (cb) { cb.checked ? orderSel.add(cb.dataset.id) : orderSel.delete(cb.dataset.id); updateBulkBar("orders", orderSel, "hóa đơn"); return; }
@@ -2144,7 +2197,7 @@ let onlineDateFilter = "today"; // today | yesterday | week | month | custom (ch
 let onlineSelected = new Set(); // id các đơn online đã tích chọn (để xóa hàng loạt)
 async function fetchOnlineOrders() {
   if (!DB.isFirebase()) return [];
-  const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(200).get();
+  const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50).get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 function onlineStatusBadge(s) {
@@ -2234,7 +2287,7 @@ async function copyText(text, msg) {
     ta.remove();
   }
 }
-async function renderOnlineOrders() {
+async function renderOnlineOrders(forceFetch = false) {
   syncOnlineBellSelect();
   const listEl = $("#onlineList");
   const emptyEl = $("#onlineEmpty");
@@ -2244,15 +2297,20 @@ async function renderOnlineOrders() {
     emptyEl.textContent = "Chế độ demo — không có đơn online (đơn online chỉ có trên Firebase).";
     return;
   }
-  listEl.innerHTML = '<p class="muted" style="padding:12px 0">Đang tải đơn online…</p>';
-  try {
-    onlineOrdersCache = await fetchOnlineOrders();
-  } catch (e) {
-    console.error("Tải đơn online thất bại:", e);
-    listEl.innerHTML = "";
-    emptyEl.hidden = false;
-    emptyEl.textContent = "Tải đơn online chưa được (" + (e && e.message ? e.message : "lỗi mạng") + "). Bấm Làm mới thử lại.";
-    return;
+  // Chỉ gọi fetchOnlineOrders() khi người dùng bấm Làm mới thủ công (forceFetch)
+  // hoặc listener onSnapshot chưa sẵn sàng; còn lại dùng luôn onlineOrdersCache để tránh đọc trùng.
+  const needFetch = forceFetch === true || !onlineListenerUnsub || !onlineListenerSeeded;
+  if (needFetch) {
+    listEl.innerHTML = '<p class="muted" style="padding:12px 0">Đang tải đơn online…</p>';
+    try {
+      onlineOrdersCache = await fetchOnlineOrders();
+    } catch (e) {
+      console.error("Tải đơn online thất bại:", e);
+      listEl.innerHTML = "";
+      emptyEl.hidden = false;
+      emptyEl.textContent = "Tải đơn online chưa được (" + (e && e.message ? e.message : "lỗi mạng") + "). Bấm Làm mới thử lại.";
+      return;
+    }
   }
   renderOnlineStats(onlineOrdersCache);
   renderOnlineFilters(onlineOrdersCache);
@@ -2546,8 +2604,8 @@ async function cancelOnlineOrder(id) {
 async function refundCompletedOnlineOrder(o) {
   const posCode = o.posOrderCode || "";
   if (!posCode) { console.warn(`Đơn online ${o.code} chưa có posOrderCode — không có kho/tiền để hoàn.`); return { refunded: false, posCode: "", amount: 0 }; }
-  // Tải lại dữ liệu mới nhất trước khi tìm đơn POS để tránh bỏ sót đơn vừa tạo từ máy khác.
-  try { await DB.reload(); } catch (e) { /* dùng cache hiện tại nếu mất mạng */ }
+  // Tải lại chọn lọc khách hàng, sổ quỹ và đơn hàng trước khi tìm đơn POS.
+  try { await DB.reloadCollections(["customers", "cashEntries", "orders"]); } catch (e) { /* dùng cache hiện tại nếu mất mạng */ }
   const db = DB.get();
   const pos = db.orders.find((x) => x.code === posCode);
   if (!pos) { console.warn(`Không tìm thấy đơn POS ${posCode} của đơn online ${o.code} — hủy/xóa đơn online, không hoàn kho/tiền.`); return { refunded: false, posCode, amount: 0 }; }
@@ -2701,10 +2759,11 @@ function onlineListSignature(list) {
 // về trong 1-2 giây thay cho kiểm tra mỗi 30 giây như trước.
 function startOnlineOrderListener() {
   if (!DB.isFirebase() || onlineListenerUnsub) return;
-  const q = firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(200);
+  const q = firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50);
   onlineListenerUnsub = q.onSnapshot((snap) => {
     onlineListenerRetries = 0;
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    onlineOrdersCache = list;
     const pending = list.filter((o) => o.status === "chờ xác nhận");
     const fresh = pending.filter((o) => !onlineKnownPending.has(o.id));
     if (!onlineListenerSeeded) {
@@ -2716,18 +2775,18 @@ function startOnlineOrderListener() {
     }
     onlineKnownPending = new Set(pending.map((o) => o.id));
     refreshOnlineBadge(list);
-    // Danh sách hiển thị thay đổi (thêm/bớt đơn, đổi trạng thái) thì tải lại
-    // nếu đang ở tab Đơn online — trừ khi nhân viên đang gõ số lượng cân dở
-    // (nháp chưa lưu xong) để khỏi mất số đang gõ; khi đó đợi lưu nháp xong.
+    // Danh sách hiển thị thay đổi thì vẽ lại ngay từ onlineOrdersCache (KHÔNG fetch lại).
     const sig = onlineListSignature(list);
     if (sig !== onlineListSig) {
-      if (currentView === "onlineOrders" && !onlineDirtyOrders.size) renderOnlineOrders();
+      if (currentView === "onlineOrders" && !onlineDirtyOrders.size) renderOnlineOrders(false);
       else onlineRerenderNeeded = true;
     }
   }, (err) => {
     console.warn("Nghe đơn online mới chưa được:", err);
-    // Mất kết nối nghe: thử gắn lại sau 30 giây (tối đa 5 lần).
+    // Ngắt hẳn luồng listener cũ trước khi gán null và thử gắn lại sau 30 giây.
+    const prevUnsub = onlineListenerUnsub;
     onlineListenerUnsub = null;
+    try { if (typeof prevUnsub === "function") prevUnsub(); } catch (_) {}
     if (onlineListenerRetries < 5) {
       onlineListenerRetries++;
       setTimeout(() => startOnlineOrderListener(), 30000);
@@ -3229,7 +3288,7 @@ function renderShopCatList(db) {
 }
 
 
-$("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
+$("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders(true));
 // Ô chọn thời gian tab Đơn online (chung 5 lựa chọn với tab Tổng quan /
 // Đơn hàng, mặc định Hôm nay): đổi thì lọc lại danh sách; "Ngày tùy chọn"
 // thì hiện ô chọn ngày.
@@ -3970,18 +4029,30 @@ function preDropReminderFor(id) {
 function startPreOrderListener() {
   if (!DB.isFirebase() || preRemindUnsub) return;
   try {
-    const q = firebase.firestore().collection("preOrders");
+    // Giới hạn 100 đơn đặt hàng gần nhất theo ngày giao thay vì nghe toàn bộ lịch sử.
+    const q = firebase.firestore().collection("preOrders").orderBy("deliveryDate", "desc").limit(100);
     let seeded = false, lastSig = "";
     preRemindUnsub = q.onSnapshot((snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const sig = list.map((o) => `${o.id}:${o.status}:${o.remind1dDone ? 1 : 0}:${o.remind1hDone ? 1 : 0}`).join("|");
       DB.get().preOrders = list;
-      if (!seeded) { seeded = true; lastSig = sig; return; }
+      if (!seeded) {
+        seeded = true;
+        lastSig = sig;
+        if (currentView === "preOrders") renderPreOrders();
+        preCheckReminders();
+        return;
+      }
       if (sig === lastSig) return;
       lastSig = sig;
       if (currentView === "preOrders") renderPreOrders();
       preCheckReminders();
-    }, (err) => { console.warn("Nghe đơn đặt hàng mới chưa được:", err); preRemindUnsub = null; });
+    }, (err) => {
+      console.warn("Nghe đơn đặt hàng mới chưa được:", err);
+      const prevUnsub = preRemindUnsub;
+      preRemindUnsub = null;
+      try { if (typeof prevUnsub === "function") prevUnsub(); } catch (_) {}
+    });
   } catch (e) { console.warn("Nghe đơn đặt hàng mới chưa được:", e); }
 }
 function startPreOrderReminders() {
@@ -4074,20 +4145,18 @@ $("#customerTable").addEventListener("click", async (e) => {
   if (!c) return;
   if (btn.dataset.act === "edit") openCustomerForm(c);
   if (btn.dataset.act === "pay") {
-    // Lấy số nợ mới nhất từ máy chủ trước khi mở phiếu trả nợ: khách có
-    // thể vừa mua ghi nợ ở máy khác mà tab này chưa tải lại, nên số nợ
-    // trong bộ nhớ cũ hiện 0đ và nhân viên không trả nợ được.
+    // Chỉ đọc trực tiếp duy nhất 1 document của khách hàng này (1 read thay vì reload toàn DB).
     btn.disabled = true;
     const oldLabel = btn.textContent;
     btn.textContent = "⏳ Đang tải…";
+    let fresh = null;
     try {
-      await DB.reload();
+      fresh = await DB.getDoc("customers", btn.dataset.id);
       renderCustomers();
     } catch (err) {
-      // Mất mạng: vẫn mở phiếu với số liệu hiện có, nhân viên bấm nút
-      // "Tải lại" ở đầu tab để cập nhật sau.
+      // Mất mạng: vẫn mở phiếu với số liệu hiện có.
     }
-    const fresh = DB.get().customers.find((x) => x.id === btn.dataset.id);
+    fresh = fresh || DB.get().customers.find((x) => x.id === btn.dataset.id);
     btn.disabled = false;
     btn.textContent = oldLabel;
     if (fresh) openDebtPayment(fresh);
@@ -4194,9 +4263,10 @@ function openDebtPayment(c) {
     if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Đang lưu…"; }
     if (cancelBtn) cancelBtn.disabled = true;
     try {
-      // Tải lại dữ liệu mới nhất trước khi kiểm tra & trừ nợ để tránh lệch khi nhiều máy thao tác.
-      try { await DB.reload(); } catch (_) { /* dùng cache nếu mất mạng */ }
-      const freshC = DB.get().customers.find((x) => x.id === c.id) || c;
+      // Đọc trực tiếp duy nhất 1 doc của khách hàng này (1 read) để kiểm tra nợ mới nhất trước khi trừ.
+      let freshC = null;
+      try { freshC = await DB.getDoc("customers", c.id); } catch (_) { /* dùng cache nếu mất mạng */ }
+      freshC = freshC || DB.get().customers.find((x) => x.id === c.id) || c;
       if (amount > (freshC.debt || 0)) {
         notify(`Số tiền trả (${fmt(amount)}đ) lớn hơn công nợ hiện tại (${fmt(freshC.debt || 0)}đ).`);
         return;
@@ -4633,7 +4703,13 @@ function renderCashbook() {
   const shipNote = $("#cashShipNote");
   if (shipNote) shipNote.textContent = shipAdvanced > 0 ? `Tiền ship đã ứng cho khách nợ (đã trả shipper, chờ khách trả): ${fmt(shipAdvanced)}đ` : "";
 }
-$("#cashDate").addEventListener("change", () => renderCashbook());
+$("#cashDate").addEventListener("change", async () => {
+  const val = $("#cashDate").value;
+  if (val && DB.isFirebase() && !DB.isFullHistoryLoaded() && val < DB.historyCutoffDate()) {
+    await ensureFullHistory($("#loadOldCashBtn"), true);
+  }
+  renderCashbook();
+});
 // Phiếu thu / chi sinh ra từ đơn hàng (v128-dev): mọi phiếu do POS tạo
 // ("Bán hàng", "Bán hàng ghi nợ", "Chi hộ phí ship") và do hủy / trả đơn
 // tạo ("Hoàn tiền trả hàng") đều mang orderId. Xóa phiếu này ở Sổ quỹ
@@ -4787,8 +4863,8 @@ function openCashVoucher(type) {
       let targetCust = null;
       let appliedDebt = null;
       if (type === "in" && customerId && category === "Khách trả nợ") {
-        // Tải lại dữ liệu mới nhất trước khi kiểm tra & trừ nợ để tránh lệch khi nhiều máy thao tác.
-        try { await DB.reload(); } catch (_) { /* dùng cache nếu mất mạng */ }
+        // Chỉ tải chọn lọc customers, cashEntries và orders thay vì toàn bộ 10 collection.
+        try { await DB.reloadCollections(["customers", "cashEntries", "orders"]); } catch (_) { /* dùng cache nếu mất mạng */ }
         targetCust = DB.get().customers.find((x) => x.id === customerId) || null;
         if (targetCust) {
           const curDebt = targetCust.debt || 0;

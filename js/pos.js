@@ -248,7 +248,8 @@ async function refreshPosProducts() {
     btn.textContent = "⏳ Đang tải…";
   }
   try {
-    await DB.reload();
+    // Chỉ tải lại đúng hàng hóa & nhóm hàng thay vì tải lại toàn bộ 10 collection.
+    await DB.reloadCollections(["products", "categories"]);
     renderPOS();
     notify("Đã cập nhật hàng hóa mới nhất.");
   } catch (e) {
