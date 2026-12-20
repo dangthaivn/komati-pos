@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v194";
+const APP_VERSION = "v195";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -106,12 +106,23 @@ function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
 const nativeAlert = window.alert.bind(window);
 let toastTimer = null;
 function notify(msg) {
-  const t = $("#toast"), m = $("#toastMsg");
-  if (!t || !m) { nativeAlert(msg); return; }
-  m.textContent = msg;
+  const t = $("#toast"), m = $("#toastMsg"), ico = $("#toastIcon");
+  const clean = String(msg || "").replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, "");
+  if (!t || !m) { nativeAlert(clean); return; }
+  if (ico && typeof window.icon === "function") {
+    const low = clean.toLowerCase();
+    let kind = "info", name = "info";
+    if (/(lỗi|thất bại|không thể|không tải|không có quyền|không hợp lệ|chưa được|chưa xong|lớn hơn)/.test(low)) { kind = "err"; name = "alert-circle"; }
+    else if (/(hết hạn|cảnh báo|chưa chọn|chưa có|hủy|xóa)/.test(low)) { kind = "warn"; name = "alert-triangle"; }
+    else if (/(đơn online mới|đơn hàng mới|chuông)/.test(low)) { kind = "info"; name = "bell"; }
+    else if (/(đã |thành công|hoàn tất)/.test(low)) { kind = "ok"; name = "check-circle"; }
+    ico.className = "toast-ico " + kind;
+    ico.innerHTML = icon(name, 20);
+  }
+  m.textContent = clean;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hideToast, Math.max(1000, Math.min(5000, String(msg).length * 40)));
+  toastTimer = setTimeout(hideToast, Math.max(1000, Math.min(5000, clean.length * 40)));
 }
 function hideToast() { const t = $("#toast"); if (t) t.hidden = true; }
 $("#toastOk").addEventListener("click", hideToast);
@@ -174,7 +185,7 @@ $("#togglePass").addEventListener("click", () => {
 function enterApp() {
   $("#loginScreen").hidden = true;
   $("#app").hidden = false;
-  $("#currentUserLabel").textContent = Auth.me().name;
+  $("#currentUserLabel").innerHTML = `${icon("user-circle", 17)} ${esc(Auth.me().name)}`;
   applyPermissions();
   showView("dashboard");
   checkExpiry();
@@ -304,12 +315,19 @@ function openMoreMenu() {
   // Thứ tự trong menu Khác: Đơn online - Đơn đặt hàng -
   // Khách hàng - Nhân viên - Cài đặt Website - In ấn - Đăng xuất -
   // Kiểm tra bản mới - Đóng.
-  const items = [["onlineOrders", "🌐 Đơn online", "orders"], ["preOrders", "📅 Đơn đặt hàng", "orders"], ["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["shopSettings", "<img src='data:image/png;base64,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' class='menu-gear-icon' alt=''> Cài đặt Website", "shopSettings"], ["print", "🖨️ In ấn"]];
+  const items = [
+    ["onlineOrders", `${icon("globe", 16)} Đơn online`, "orders"],
+    ["preOrders", `${icon("calendar", 16)} Đơn đặt hàng`, "orders"],
+    ["customers", `${icon("users", 16)} Khách hàng`],
+    ["employees", `${icon("user-circle", 16)} Nhân viên`],
+    ["shopSettings", `${icon("globe", 16)} Cài đặt Website`, "shopSettings"],
+    ["print", `${icon("printer", 16)} In ấn`],
+  ];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
-    ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
-    <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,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" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
-    <button class="btn btn-outline" id="moreUpdate" type="button" style="text-align:left">⟳ Kiểm tra bản mới</button>
-    <button class="btn btn-outline" id="moreClose" type="button" style="text-align:left">✕ Đóng</button>
+    ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline btn-left" data-go="${v}" type="button">${l}</button>`).join("")}
+    <button class="btn btn-outline btn-left" id="moreLogout" type="button">${icon("log-out", 16)} Đăng xuất</button>
+    <button class="btn btn-outline btn-left" id="moreUpdate" type="button">${icon("refresh-cw", 16)} Kiểm tra bản mới</button>
+    <button class="btn btn-outline btn-left" id="moreClose" type="button">${icon("x", 16)} Đóng</button>
     <p class="muted" style="text-align:center;margin:4px 0 0">Phiên bản ${APP_VERSION}</p></div>`);
   $$("[data-go]", card).forEach((b) => (b.onclick = () => { closeModal(); showView(b.dataset.go); }));
   $("#moreLogout", card).onclick = () => { Auth.logout(); location.reload(); };
@@ -339,7 +357,8 @@ async function checkServerVersion() {
 // và đăng ký lại đúng bản đó (địa chỉ có kèm số phiên bản nên trình duyệt
 // luôn tải mới từ máy chủ, không dùng bản cũ trong bộ nhớ đệm).
 async function checkAppUpdate(btn) {
-  btn.disabled = true; btn.textContent = "⏳ Đang kiểm tra bản mới…";
+  const origHtml = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = `${icon("loader", 15, "ico-spin")} Đang kiểm tra bản mới…`;
   let server = btn.dataset.serverVersion || "";
   try {
     const res = await fetch("./version.json", { cache: "no-store" });
@@ -369,8 +388,8 @@ async function checkAppUpdate(btn) {
     return;
   }
   if (server === APP_VERSION) {
-    btn.textContent = "✓ Đang là bản mới nhất";
-    setTimeout(() => { btn.disabled = false; btn.textContent = "⟳ Kiểm tra bản mới"; }, 2000);
+    btn.innerHTML = `${icon("check", 15, "ico-green")} Đang là bản mới nhất`;
+    setTimeout(() => { btn.disabled = false; btn.innerHTML = origHtml; }, 2000);
     return;
   }
   // Không hỏi được máy chủ: thử cập nhật service worker theo cách thường.
@@ -529,9 +548,9 @@ function renderDashboard() {
   // thành ****** — chỉ còn dòng chữ "Nhập kho bao nhiêu ..." (giá vốn
   // nhập hàng không cho nhân viên thấy, giống lợi nhuận gộp đã ẩn ở trên).
   $("#activityFeed").innerHTML = sortedActivity.slice(0, 12).map((a) =>
-    `<div class="activity-item"><span class="ico">${a.icon}</span><div><div>${esc(a.text)}</div>
+    `<div class="activity-item"><span class="ico">${activityIcon(a.icon, 16)}</span><div><div>${esc(a.text)}</div>
     <div class="time">${new Date(a.time).toLocaleString("vi-VN")}</div></div>
-    ${a.amount != null ? `<span class="amt">${staff && a.icon === "📥" ? "******" : fmt(a.amount) + "đ"}</span>` : ""}</div>`).join("")
+    ${a.amount != null ? `<span class="amt">${staff && (a.icon === "📥" || a.icon === "package-plus") ? "******" : fmt(a.amount) + "đ"}</span>` : ""}</div>`).join("")
     || `<p class="muted">Chưa có hoạt động nào.</p>`;
   // Số trên chuông theo cảnh báo HSD hiện tại (tồn kho đổi thì số đổi theo).
   updateNotifBadge();
@@ -588,11 +607,12 @@ function checkExpiry() {
     detailParts.push(`<div class="expiry-tail">${tail}</div>`);
     // Điện thoại: giao diện nhỏ nên gom lại tối giản, mỗi loại 1 dòng,
     // chỉ tên mặt hàng (v93). Bản chi tiết được ẩn bằng CSS.
+    const warnIco = icon("alert-triangle", 16, "ico-amber");
     const compactParts = [];
-    if (expired.length) compactParts.push(`<div>⚠️ ĐÃ HẾT HẠN: ${expired.map((p) => esc(p.name)).join(", ")}</div>`);
-    if (soon.length) compactParts.push(`<div>${expired.length ? "" : "⚠️ "}SẮP HẾT HẠN: ${soon.map((p) => esc(p.name)).join(", ")}</div>`);
+    if (expired.length) compactParts.push(`<div>${warnIco} ĐÃ HẾT HẠN: ${expired.map((p) => esc(p.name)).join(", ")}</div>`);
+    if (soon.length) compactParts.push(`<div>${expired.length ? "" : warnIco + " "}SẮP HẾT HẠN: ${soon.map((p) => esc(p.name)).join(", ")}</div>`);
     box.hidden = false;
-    box.innerHTML = `<div class="expiry-detail">⚠️ ${detailParts.join("")}</div>` +
+    box.innerHTML = `<div class="expiry-detail">${warnIco} ${detailParts.join("")}</div>` +
       `<div class="expiry-compact">${compactParts.join("")}</div>`;
   } else box.hidden = true;
 }
@@ -623,7 +643,7 @@ function renderNotifPanel() {
     const sub = isExp
       ? `ĐÃ HẾT HẠN ngày ${dLabel(p.expiryDate)}`
       : (p.daysLeft === 0 ? `HSD ${dLabel(p.expiryDate)} · hết hạn hôm nay` : `HSD ${dLabel(p.expiryDate)} · còn ${p.daysLeft} ngày`);
-    return `<div class="notif-item" data-pid="${p.id}"><span class="notif-ico">🔔</span>
+    return `<div class="notif-item" data-pid="${p.id}"><span class="notif-ico">${icon("bell", 16)}</span>
       <div class="notif-body"><div class="notif-title">${esc(p.name)} còn ${DB.roundQty(p.stock)} ${esc(p.unit)}</div>
       <div class="notif-sub${isExp ? " expired" : ""}">${sub}</div></div>
       ${notifSeen.has(notifKey(p)) ? "" : `<span class="notif-dot"></span>`}</div>`;
@@ -709,7 +729,7 @@ function renderProducts() {
     return `<tr>
       <td class="cb"><input type="checkbox" class="row-check" data-id="${p.id}" ${productSel.has(p.id) ? "checked" : ""}></td>
       <td>${esc(p.code)}</td>
-      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb" style="flex:none">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</span>
+      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb" style="flex:none">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : icon("image", 18, "ico-muted")}</span>
         <span><span class="pname">${esc(p.name)}</span>${p.isBundle ? ` <span class="badge badge-blue">Combo</span>` : ""}<br><span class="psub">${esc(p.unit)}${p.units.length ? " · +" + p.units.map((u) => u.name).join(", ") : ""}${p.isBundle ? " · chọn thành phần lúc bán" : ""}</span></span></div></td>
       <td><span class="pcat">${esc(cat ? cat.name : "")}</span></td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
@@ -776,7 +796,7 @@ $("#productTable").addEventListener("click", async (e) => {
   if (btn.dataset.act === "del") {
     if (await confirmBox("Xóa hàng hóa", `Xóa "${p.name}" khỏi cửa hàng?`)) {
       await DB.remove("products", p.id); productSel.delete(p.id);
-      DB.logActivity(`Xóa mặt hàng "${p.name}"`, null, "🗑️");
+      DB.logActivity(`Xóa mặt hàng "${p.name}"`, null, "trash-2");
       renderProducts();
     }
   }
@@ -792,7 +812,7 @@ $("#bulkDeleteProducts").addEventListener("click", async () => {
   if (await confirmBox("Xóa hàng hóa", `Xóa ${productSel.size} mặt hàng đã chọn?`)) {
     const n = productSel.size;
     for (const id of [...productSel]) await DB.remove("products", id);
-    DB.logActivity(`Xóa ${n} mặt hàng`, null, "🗑️");
+    DB.logActivity(`Xóa ${n} mặt hàng`, null, "trash-2");
     productSel.clear(); renderProducts();
   }
 });
@@ -1344,7 +1364,7 @@ function openStockIn(p) {
     await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: st.qty, cost: st.cost, lotCode: lotCode || "", expiryDate: st.hasHSD ? (st.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
     await DB.put("products", p);
     notifyStockChange(p, oldStock, p.stock || 0, "stockin");
-    DB.logActivity(`Nhập kho ${st.qty} ${p.unit} ${p.name}`, st.qty * st.cost, "📥");
+    DB.logActivity(`Nhập kho ${st.qty} ${p.unit} ${p.name}`, st.qty * st.cost, "package-plus");
     closeModal(); renderProducts();
   };
 }
@@ -1464,7 +1484,7 @@ function openStockInVoucher(restore) {
   const lines = (restore && restore.lines ? restore.lines.map((l) => ({ ...l })) : []); // {productId, unit, qty, cost, expiry}
   // Gợi ý đơn vị đã dùng trong cửa hàng cho ô đơn vị (gõ tay vẫn được).
   const unitOptions = [...new Set(db.products.map((p) => String(p.unit || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
-  const card = openModal(`<h3>📥 Nhập hàng — Phiếu nhập mới</h3>
+  const card = openModal(`<h3>${icon("package-plus", 18, "ico-blue")} Nhập hàng — Phiếu nhập mới</h3>
     <div style="display:flex;gap:8px">
       <input id="siSearch" type="text" placeholder="Tìm theo mã, tên hàng…" autocomplete="off" style="flex:1;min-width:0">
       <button type="button" class="btn btn-outline" id="siCreateProduct" style="flex:0 0 auto;white-space:nowrap">+ Tạo mới</button>
@@ -1703,7 +1723,7 @@ function openStockInVoucher(restore) {
       }
       // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
       // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
-      DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
+      DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "package-plus");
       closeModal(); renderProducts();
       notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ${changedUnits.length ? `. Đổi đơn vị: ${changedUnits.slice(0, 3).join("; ")}${changedUnits.length > 3 ? ` và ${changedUnits.length - 3} mặt hàng khác` : ""}` : ""}`);
     } catch (err) {
@@ -1818,7 +1838,7 @@ function openImportModal() {
     <p class="muted">Cột có dấu * là bắt buộc. Trùng Mã hàng sẽ cập nhật thay vì tạo mới.</p>
     <input type="file" id="impFile" accept=".xlsx,.xls,.csv" style="display:none">
     <div class="modal-actions" style="justify-content:flex-start">
-      <button id="impPickBtn" class="btn btn-primary" type="button">📂 Chọn file để nhập</button>
+      <button id="impPickBtn" class="btn btn-primary" type="button">${icon("folder-open", 16)} Chọn file để nhập</button>
       <button id="impExportBtn" class="btn btn-outline" type="button">⬇ File excel mẫu</button>
       <button class="btn btn-ghost" type="button" onclick="closeModal()">Đóng</button>
     </div>
@@ -1838,7 +1858,7 @@ async function handleProductImport(e) {
   const done = () => { if (pickBtn) pickBtn.disabled = false; };
   const fail = (msg) => { if (res) res.innerHTML = `<span style="color:var(--red)">File lỗi: ${esc(msg)}</span>`; e.target.value = ""; done(); };
   // Báo ngay là đã nhận file và đang nhập, để người dùng biết app đang làm việc.
-  if (res) res.innerHTML = "⏳ Đang nhập…";
+  if (res) res.innerHTML = `${icon("loader", 15, "ico-spin")} Đang nhập…`;
   let rows = [];
   try {
     if (/\.xlsx?$/i.test(f.name)) {
@@ -1968,7 +1988,7 @@ function openCategoryModal() {
   if (!Auth.can("products")) { notify("Tài khoản này không có quyền quản lý nhóm hàng."); return; }
   const db = DB.get();
   const count = (id) => db.products.filter((p) => p.categoryId === id).length;
-  openModal(`<h3>🗂 Nhóm hàng</h3>
+  openModal(`<h3>${icon("layers", 18, "ico-blue")} Nhóm hàng</h3>
     <p class="muted">Thêm, đổi tên hoặc xóa nhóm hàng. Nhóm đang có hàng hóa thì không xóa được. Nút ↑ ↓ đổi vị trí nhóm trong danh sách thả xuống ở tab Hàng hóa (chỉ hiện trên máy tính).</p>
     <div class="toolbar" style="margin-top:10px">
       <input id="catNewName" type="text" placeholder="Tên nhóm hàng mới…" autocomplete="off" style="flex:1">
@@ -2063,7 +2083,7 @@ async function ensureFullHistory(btn, silent) {
   if (!DB.isFirebase() || DB.isFullHistoryLoaded() || loadingFullHistory) return;
   loadingFullHistory = true;
   const orig = btn ? btn.innerHTML : "";
-  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải lịch sử cũ…"; }
+  if (btn) { btn.disabled = true; btn.innerHTML = `${icon("loader", 15, "ico-spin")} Đang tải lịch sử cũ…`; }
   try {
     await DB.loadFullHistory();
     syncOldHistoryButtons();
@@ -2087,7 +2107,7 @@ if (_lcBtn) _lcBtn.addEventListener("click", (e) => ensureFullHistory(e.currentT
 async function refreshOrders() {
   const btn = $("#refreshOrdersBtn");
   const orig = btn ? btn.innerHTML : "";
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = icon("loader", 15, "ico-spin"); }
   try {
     await DB.reloadCollections(["orders"]);
     renderOrders();
@@ -2102,7 +2122,7 @@ $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
 async function refreshCustomers() {
   const btn = $("#refreshCustomersBtn");
   const orig = btn ? btn.innerHTML : "";
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="btn-spin">⏳</span>'; }
+  if (btn) { btn.disabled = true; btn.innerHTML = icon("loader", 15, "ico-spin"); }
   try {
     await DB.reloadCollections(["customers"]);
     renderCustomers();
@@ -2133,7 +2153,7 @@ window.addEventListener("touchmove", (e) => {
 window.addEventListener("touchend", async () => {
   if (ptrStartY === null) return;
   const pulled = ptrPull; ptrStartY = null; ptrPull = 0;
-  if (pulled > 70) { ptrShow("⏳ Đang tải…"); await refreshOrders(); }
+  if (pulled > 70) { ptrShow("Đang tải…"); await refreshOrders(); }
   ptrHide();
 });
 $("#orderPeriodSelect").addEventListener("change", (e) => {
@@ -2176,7 +2196,7 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
       );
       for (const ce of linkedEntries) await DB.remove("cashEntries", ce.id);
       await DB.remove("orders", id);
-      if (o) DB.logActivity(`Xóa hóa đơn ${o.code}`, orderStats(o).revenue, "🗑️");
+      if (o) DB.logActivity(`Xóa hóa đơn ${o.code}`, orderStats(o).revenue, "trash-2");
     }
     orderSel.clear(); renderOrders();
   }
@@ -2358,7 +2378,7 @@ function renderOnlineFilters(list) {
   // phải như tab Tổng quan) — ở đây chỉ còn chip đếm + nút Xóa đơn.
   el.innerHTML = `<div class="online-filters-left">
       <span class="chip active">Tất cả đơn <b>${inRange.length}</b></span>
-      ${isAdminUser() ? `<button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>🗑️ Xóa đơn</button>` : ""}
+      ${isAdminUser() ? `<button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>${icon("trash-2", 15)} Xóa đơn</button>` : ""}
     </div>`;
   updateOnlineDeleteBtn();
   // Đồng bộ ô chọn thời gian ở đầu tab với bộ lọc đang dùng.
@@ -2374,7 +2394,7 @@ function updateOnlineDeleteBtn() {
   if (!btn) return;
   const n = onlineSelected.size;
   btn.disabled = n === 0;
-  btn.textContent = n > 0 ? `🗑️ Xóa đơn (${n})` : "🗑️ Xóa đơn";
+  btn.innerHTML = n > 0 ? `${icon("trash-2", 15)} Xóa đơn (${n})` : `${icon("trash-2", 15)} Xóa đơn`;
 }
 function onlineOrderCardHTML(o) {
   const items = o.items || [];
@@ -2402,18 +2422,18 @@ function onlineOrderCardHTML(o) {
   const isDone = o.status === "hoàn thành";
   return `<div class="card online-card" data-order-card="${esc(o.id)}">
     <div class="online-card-head">
-      <div>${isAdminUser() ? `<input type="checkbox" class="online-select" data-online-select="${esc(o.id)}" ${onlineSelected.has(o.id) ? "checked" : ""} aria-label="Chọn đơn ${esc(o.code || "")}"> ` : ""}<b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
+      <div>${isAdminUser() ? `<input type="checkbox" class="online-select" data-online-select="${esc(o.id)}" ${onlineSelected.has(o.id) ? "checked" : ""} aria-label="Chọn đơn ${esc(o.code || "")}"> ` : ""}<b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· ${icon("clock", 13)} ${esc(createdStr)}</span></div>
     </div>
     <div class="online-card-body">
       <div class="online-customer">
         <div class="online-sec-title">THÔNG TIN KHÁCH NHẬN HÀNG</div>
-        <div>👤 <b>${esc(o.customerName || "")}</b></div>
-        <div>📞 ${zalo ? `<a href="${zalo}" target="_blank" rel="noopener">${esc(o.customerPhone || "")}</a>` : esc(o.customerPhone || "")}</div>
-        <div>📍 ${esc(o.customerAddress || "—")}</div>
-        <div>💳 ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}</div>
+        <div>${icon("user", 15, "ico-muted")} <b>${esc(o.customerName || "")}</b></div>
+        <div>${icon("phone", 15, "ico-muted")} ${zalo ? `<a href="${zalo}" target="_blank" rel="noopener">${esc(o.customerPhone || "")}</a>` : esc(o.customerPhone || "")}</div>
+        <div>${icon("map-pin", 15, "ico-muted")} ${esc(o.customerAddress || "—")}</div>
+        <div>${icon("credit-card", 15, "ico-muted")} ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}</div>
         ${o.note ? `<div class="online-note"><b>Lưu ý của khách:</b> ${esc(o.note)}</div>` : ""}
         <div class="online-actions">
-          ${zalo ? `<a class="btn btn-zalo" href="${zalo}" target="_blank" rel="noopener">💬 Mở Zalo khách</a>` : ""}
+          ${zalo ? `<a class="btn btn-zalo" href="${zalo}" target="_blank" rel="noopener">${icon("message-circle", 15)} Mở Zalo khách</a>` : ""}
           ${isPending ? `<button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>` : ""}
         </div>
       </div>
@@ -2429,10 +2449,10 @@ function onlineOrderCardHTML(o) {
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
-          ${isAdminUser() && (isConfirmed || isDone) ? `<button class="btn btn-outline" type="button" data-online-edit="${esc(o.id)}">✏️ Sửa</button>` : ""}
-          <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy tin nhắn chốt đơn gửi Zalo khách</button>
-          ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
-          ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
+          ${isAdminUser() && (isConfirmed || isDone) ? `<button class="btn btn-outline" type="button" data-online-edit="${esc(o.id)}">${icon("pencil", 15)} Sửa</button>` : ""}
+          <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">${icon("copy", 15)} Copy tin nhắn chốt đơn gửi Zalo khách</button>
+          ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">${icon("printer", 15)} Chuyển qua POS &amp; In đơn</button>` : ""}
+          ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">${icon("check", 15)} Đã giao xong</button>` : ""}
         </div>
       </div>
     </div>
@@ -2578,7 +2598,7 @@ async function markOnlineDelivered(id) {
   if (o.status !== "đã xác nhận") { notify("Đơn này chưa ở trạng thái đã chốt."); return; }
   if (!await confirmBox("Đã giao xong", `Đánh dấu đơn ${o.code} đã giao xong cho ${o.customerName}?`)) return;
   await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "hoàn thành" });
-  DB.logActivity(`Giao xong đơn online ${o.code}`, o.total || 0, "🌐");
+  DB.logActivity(`Giao xong đơn online ${o.code}`, o.total || 0, "globe");
   notify(`Đơn ${o.code} đã giao xong.`);
   renderOnlineOrders();
 }
@@ -2588,7 +2608,7 @@ async function cancelOnlineOrder(id) {
   if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
   if (!await confirmBox("Hủy đơn online", `Hủy đơn ${o.code} của ${o.customerName}? Đơn này sẽ không trừ kho.`)) return;
   await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã hủy" });
-  DB.logActivity(`Hủy đơn online ${o.code}`, 0, "🌐");
+  DB.logActivity(`Hủy đơn online ${o.code}`, 0, "globe");
   notify(`Đã hủy đơn ${o.code}.`);
   renderOnlineOrders();
 }
@@ -2630,7 +2650,7 @@ async function editOnlineOrder(id) {
   const r = await refundCompletedOnlineOrder(o);
   await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã hủy" });
   onlineSelected.delete(id);
-  DB.logActivity(`Sửa (hủy) đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : " — chưa qua POS, không hoàn kho/tiền"}`, r.amount || 0, "🌐");
+  DB.logActivity(`Sửa (hủy) đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : " — chưa qua POS, không hoàn kho/tiền"}`, r.amount || 0, "globe");
   notify(`Đã hủy đơn ${o.code}${r.refunded ? " và hoàn trả kho + tiền." : "."}`);
   renderOnlineOrders();
 }
@@ -2651,7 +2671,7 @@ async function deleteSelectedOnlineOrders() {
     if (r.refunded) refundedCount++;
     try {
       await firebase.firestore().collection("onlineOrders").doc(o.id).delete();
-      DB.logActivity(`Xóa đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : ""}`, r.amount || 0, "🗑️");
+      DB.logActivity(`Xóa đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : ""}`, r.amount || 0, "trash-2");
     } catch (e) { console.warn(`Xóa đơn online ${o.code} chưa được:`, e); }
     onlineSelected.delete(o.id);
   }
@@ -2771,7 +2791,7 @@ function startOnlineOrderListener() {
       onlineListenerSeeded = true;
     } else if (fresh.length) {
       playNewOrderSound();
-      notify(`🔔 Có ${fresh.length} đơn online mới: ${fresh.map((o) => o.code).join(", ")} — vào tab Đơn online để xử lý.`);
+      notify(`Có ${fresh.length} đơn online mới: ${fresh.map((o) => o.code).join(", ")} — vào tab Đơn online để xử lý.`);
     }
     onlineKnownPending = new Set(pending.map((o) => o.id));
     refreshOnlineBadge(list);
@@ -2919,11 +2939,11 @@ async function renderShopSettings() {
       if (!isAdminUser()) { notify("Chỉ quản trị viên mới được đồng bộ hàng hóa lên web."); return; }
       if (!DB.isFirebase()) { notify("Chế độ demo không cần đồng bộ Firestore."); return; }
       syncBtn.disabled = true;
-      const oldText = syncBtn.textContent;
-      syncBtn.textContent = "⏳ Đang đồng bộ…";
+      const oldHtml = syncBtn.innerHTML;
+      syncBtn.innerHTML = `${icon("loader", 15, "ico-spin")} Đang đồng bộ…`;
       try {
         const res = await DB.syncAllPublicProducts((done, total) => {
-          syncBtn.textContent = `⏳ Đang đồng bộ… ${done}/${total}`;
+          syncBtn.innerHTML = `${icon("loader", 15, "ico-spin")} Đang đồng bộ… ${done}/${total}`;
         });
         notify(`Đã đồng bộ ${res.synced} mặt hàng lên trang bán hàng (ẩn giá vốn, lô, HSD)${res.removed ? ` và dọn ${res.removed} mục thừa` : ""}.`);
       } catch (err) {
@@ -2931,7 +2951,7 @@ async function renderShopSettings() {
         notify(`Đồng bộ chưa xong (${(err && err.message) || "lỗi mạng"}). Thử lại sau.`);
       } finally {
         syncBtn.disabled = false;
-        syncBtn.textContent = oldText;
+        syncBtn.innerHTML = oldHtml;
       }
     };
   }
@@ -3024,7 +3044,7 @@ async function renderShopSettings() {
       return `<div class="shop-review-edit">
       <div class="shop-review-row">
         <div class="shop-review-ava">
-          <div class="shop-review-thumb" id="shopRevThumb${i}">${revAv ? `<img src="${esc(revAv)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>` : `<span class="shop-review-ph">🖼️</span>`}</div>
+          <div class="shop-review-thumb" id="shopRevThumb${i}">${revAv ? `<img src="${esc(revAv)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>` : `<span class="shop-review-ph">${icon("image", 18, "ico-muted")}</span>`}</div>
           <label class="shop-text-btn" for="shopRevImg${i}" style="cursor:pointer">Tải ảnh lên</label>
           <input id="shopRevImg${i}" type="file" accept="image/*" hidden>
           <input id="shopRevAvatar${i}" type="hidden" value="${esc(revAv)}">
@@ -3044,7 +3064,7 @@ async function renderShopSettings() {
         const hid = $("#shopRevAvatar" + i);
         if (hid) hid.value = "";
         const thumb = $("#shopRevThumb" + i);
-        if (thumb) thumb.innerHTML = `<span class="shop-review-ph">🖼️</span>`;
+        if (thumb) thumb.innerHTML = `<span class="shop-review-ph">${icon("image", 18, "ico-muted")}</span>`;
       };
     };
     [0, 1, 2].forEach((i) => {
@@ -3149,7 +3169,7 @@ function renderWebShopPreview(db, settings, defaults) {
         const idx = allItems.findIndex((q) => q.id === p.id);
         const pImg = safeImgUrl(p.image);
         return `<div class="pv-card">
-        <div class="pv-thumb">${pImg ? `<img src="${esc(pImg)}" alt="">` : "🖼️"}</div>
+        <div class="pv-thumb">${pImg ? `<img src="${esc(pImg)}" alt="">` : icon("image", 20, "ico-muted")}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
         <div class="pv-move">
           <button class="pv-mv" type="button" data-mv="top" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Đưa lên đầu nhóm">⤒ Lên đầu</button>
@@ -3190,7 +3210,7 @@ function renderWebShopPreview(db, settings, defaults) {
         <span><span class="pv-name">${esc(storeName)}</span>
         <span class="pv-tag">${esc(tag)}</span></span>
       </div>
-      <span class="pv-cart">🛒 Giỏ hàng <b>0</b></span>
+      <span class="pv-cart">${icon("shopping-cart", 14)} Giỏ hàng <b>0</b></span>
     </div>
     ${groupsHtml || '<p class="muted" style="padding:16px">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>'}
     ${reviewsHtml}
@@ -3206,7 +3226,7 @@ function renderWebShopPreview(db, settings, defaults) {
     if (!res.moved) return;
     // Món vừa đổi mà rơi khỏi 8 ô đầu thì mở rộng nhóm để Sếp thấy nó ở đâu.
     if (res.newIdx >= 8) shopPreviewExpanded.add(b.dataset.cat);
-    DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "🌐");
+    DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "globe");
     notify(`Đã đổi vị trí “${res.name}”.`);
     renderShopSettings();
   }));
@@ -3269,7 +3289,7 @@ function renderShopCatList(db) {
     if (!cat) return;
     cat.shopVisible = cb.checked;
     await DB.put("categories", cat);
-    DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán hàng`, 0, "🌐");
+    DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán hàng`, 0, "globe");
     notify(cb.checked ? `Đã hiển thị “${cat.name}” trên web.` : `Đã ẩn “${cat.name}” khỏi web.`);
     renderShopSettings();
   }));
@@ -3280,7 +3300,7 @@ function renderShopCatList(db) {
     if (idx < 0 || j < 0 || j >= cats.length) return;
     [cats[idx], cats[j]] = [cats[j], cats[idx]];
     await reorderShopItems("categories", cats);
-    DB.logActivity(`Đổi vị trí loại hàng “${cats[j].name}” trên web bán hàng`, 0, "🌐");
+    DB.logActivity(`Đổi vị trí loại hàng “${cats[j].name}” trên web bán hàng`, 0, "globe");
     renderShopSettings();
   };
   el.querySelectorAll("[data-cat-up]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catUp, -1)));
@@ -3337,8 +3357,8 @@ function openOrderDetail(o, mode = "view") {
     </div>` : ""}
     <div class="modal-actions">
       ${edit ? `<button class="btn btn-outline" id="odClose" type="button">Đóng</button>` : ""}
-      ${edit ? "" : `<button class="btn btn-primary" id="odSave" type="button">💾 Lưu ảnh</button>`}
-      ${edit ? "" : `<button class="btn btn-outline" id="odPrint" type="button">🖨️ In lại</button>`}
+      ${edit ? "" : `<button class="btn btn-primary" id="odSave" type="button">${icon("save", 16)} Lưu ảnh</button>`}
+      ${edit ? "" : `<button class="btn btn-outline" id="odPrint" type="button">${icon("printer", 16)} In lại</button>`}
       ${edit && o.status === "completed" && !staff ? `<button class="btn btn-danger" id="odReturn" type="button">Hủy / Trả hàng</button>` : ""}
     </div>`, true);
   const xBtn = card.querySelector(".od-x");
@@ -3528,7 +3548,7 @@ async function changeOrderPayment(o, newPay, codMethod) {
   o.payment = newPay;
   if (newPay !== "cod") o.codMethod = null;
   await DB.put("orders", o);
-  DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${oldLabel} → ${payLabelOrder(o)}`, s.revenue, "💳");
+  DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${oldLabel} → ${payLabelOrder(o)}`, s.revenue, "credit-card");
 }
 async function returnOrder(o) {
   if (!isAdminUser()) { notify("Chỉ quản trị viên mới được hủy / trả hàng."); return; }
@@ -3667,7 +3687,7 @@ function openPreOrderView(o) {
       <div>Đã cọc: <b>${fmt(dep)}đ</b></div>
       <div>Còn lại: <b>${fmt(Math.max(0, Math.round(total) - dep))}đ</b></div>
     </div>
-    ${o.phone ? `<p>📞 <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a></p>` : ""}
+    ${o.phone ? `<p>${icon("phone", 15, "ico-muted")} <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a></p>` : ""}
     ${o.note ? `<p class="muted">Ghi chú: ${esc(o.note)}</p>` : ""}
     <p class="muted">Người thêm: ${esc(o.createdBy || "—")}${o.createdAt ? " · " + new Date(o.createdAt).toLocaleString("vi-VN") : ""}</p>
     <div class="modal-actions">
@@ -3776,7 +3796,7 @@ $("#preForm").addEventListener("submit", async (e) => {
       createdBy: Auth.me() ? Auth.me().username : "",
     };
     await DB.put("preOrders", rec);
-    DB.logActivity(`Đơn đặt hàng ${name} — giao ${dLabel(date)}`, Math.round(total), "📅");
+    DB.logActivity(`Đơn đặt hàng ${name} — giao ${dLabel(date)}`, Math.round(total), "calendar");
     notify(`Đã lưu đơn đặt hàng của ${name} — giao ${dLabel(date)}${rec.deliveryTime ? " lúc " + rec.deliveryTime : ""}.`);
     e.target.reset();
     preFormItems = [];
@@ -3964,7 +3984,7 @@ function preShowNextReminder() {
   if (!o) return;
   preRemindCurrent = q;
   const itemsTxt = (o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ");
-  $("#preRemindTitle").textContent = q.kind === "1h" ? "🔔 Nhắc đơn giao trong 1 giờ nữa" : "🔔 Nhắc đơn giao trong 24 giờ nữa";
+  $("#preRemindTitle").innerHTML = q.kind === "1h" ? `${icon("bell", 17)} Nhắc đơn giao trong 1 giờ nữa` : `${icon("bell", 17)} Nhắc đơn giao trong 24 giờ nữa`;
   $("#preRemindText").textContent = `${o.customerName}${o.phone ? " · " + o.phone : ""} — ${itemsTxt || "—"} — giao ${dLabel(o.deliveryDate)}${o.deliveryTime ? " lúc " + o.deliveryTime : ""}.`;
   $("#preRemindBanner").hidden = false;
   preStartRinging();
@@ -4147,8 +4167,8 @@ $("#customerTable").addEventListener("click", async (e) => {
   if (btn.dataset.act === "pay") {
     // Chỉ đọc trực tiếp duy nhất 1 document của khách hàng này (1 read thay vì reload toàn DB).
     btn.disabled = true;
-    const oldLabel = btn.textContent;
-    btn.textContent = "⏳ Đang tải…";
+    const oldHtml = btn.innerHTML;
+    btn.innerHTML = `${icon("loader", 14, "ico-spin")} Đang tải…`;
     let fresh = null;
     try {
       fresh = await DB.getDoc("customers", btn.dataset.id);
@@ -4158,7 +4178,7 @@ $("#customerTable").addEventListener("click", async (e) => {
     }
     fresh = fresh || DB.get().customers.find((x) => x.id === btn.dataset.id);
     btn.disabled = false;
-    btn.textContent = oldLabel;
+    btn.innerHTML = oldHtml;
     if (fresh) openDebtPayment(fresh);
     return;
   }
@@ -4274,7 +4294,7 @@ function openDebtPayment(c) {
       freshC.debt = (freshC.debt || 0) - amount;
       await DB.put("customers", freshC);
       await DB.put("cashEntries", { id: DB.uid("pt"), code: "PT" + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type: "in", category: "Khách trả nợ", method: fd.get("method") || "cash", amount, appliedDebt: amount, person: freshC.name, note: fd.get("note") || `Thu nợ ${freshC.code}`, customerId: freshC.id });
-      DB.logActivity(`${freshC.name} trả nợ`, amount, "💵");
+      DB.logActivity(`${freshC.name} trả nợ`, amount, "banknote");
       closeModal(); renderCustomers();
     } catch (err) {
       console.error("Tạo phiếu thu nợ thất bại:", err);
@@ -4327,7 +4347,7 @@ function openCustomerImportModal() {
     <p class="muted">Cột có dấu * là bắt buộc. Trùng Mã khách hàng sẽ cập nhật thay vì tạo mới.</p>
     <input type="file" id="impCustFile" accept=".xlsx,.xls,.csv" style="display:none">
     <div class="modal-actions" style="justify-content:flex-start">
-      <button id="impCustPickBtn" class="btn btn-primary" type="button">📂 Chọn file để nhập</button>
+      <button id="impCustPickBtn" class="btn btn-primary" type="button">${icon("folder-open", 16)} Chọn file để nhập</button>
       <button id="impCustExportBtn" class="btn btn-outline" type="button">⬇ File excel mẫu</button>
       <button class="btn btn-ghost" type="button" onclick="closeModal()">Đóng</button>
     </div>
@@ -4346,7 +4366,7 @@ async function handleCustomerImport(e) {
   const done = () => { if (pickBtn) pickBtn.disabled = false; };
   const fail = (msg) => { if (res) res.innerHTML = `<span style="color:var(--red)">File lỗi: ${esc(msg)}</span>`; e.target.value = ""; done(); };
   // Báo ngay là đã nhận file và đang nhập, để người dùng biết app đang làm việc.
-  if (res) res.innerHTML = "⏳ Đang nhập…";
+  if (res) res.innerHTML = `${icon("loader", 15, "ico-spin")} Đang nhập…`;
   let rows = [];
   try {
     if (/\.xlsx?$/i.test(f.name)) {
@@ -4772,7 +4792,7 @@ $("#cashTable").addEventListener("click", async (e) => {
   if (await confirmBox("Xóa phiếu", msg)) {
     await DB.remove("cashEntries", btn.dataset.del);
     const restored = await restoreDebtForDeletedVoucher(x);
-    if (x) DB.logActivity(`Xóa phiếu ${x.code} — ${x.category} ${fmt(x.amount)}đ${restored ? " (đã cộng lại vào công nợ khách)" : ""}`, x.amount, "🗑️");
+    if (x) DB.logActivity(`Xóa phiếu ${x.code} — ${x.category} ${fmt(x.amount)}đ${restored ? " (đã cộng lại vào công nợ khách)" : ""}`, x.amount, "trash-2");
     renderCashbook();
   }
 });
@@ -4799,7 +4819,7 @@ function openCashVoucher(type) {
       ${type === "in" ? `<div id="cvCustRow">
         <label>Khách hàng (nếu là thu nợ)</label>
         <div class="pos-cust">
-          <input id="cvCustSearch" type="text" placeholder="🔍 Tìm khách hàng (tên, SĐT, địa chỉ)…" autocomplete="off">
+          <input id="cvCustSearch" type="text" placeholder="Tìm khách hàng (tên, SĐT, địa chỉ)…" autocomplete="off">
           <div id="cvCustResults" class="pos-cust-results" hidden></div>
         </div>
         <div id="cvCustPicked"></div>
@@ -4886,9 +4906,9 @@ function openCashVoucher(type) {
       const note = (fd.get("note") || "").trim();
       if (type === "in" && category === "Khách trả nợ") {
         const c = targetCust || (customerId ? DB.get().customers.find((x) => x.id === customerId) : null);
-        DB.logActivity(`${c ? c.name : "Khách hàng"} trả nợ`, amount, "💵");
-      } else if (type === "in") DB.logActivity(`Phiếu thu ${category}${note ? " — " + note : ""}`, amount, "💵");
-      else DB.logActivity(`Phiếu chi ${category}${note ? " — " + note : ""}`, amount, "💸");
+        DB.logActivity(`${c ? c.name : "Khách hàng"} trả nợ`, amount, "banknote");
+      } else if (type === "in") DB.logActivity(`Phiếu thu ${category}${note ? " — " + note : ""}`, amount, "banknote");
+      else DB.logActivity(`Phiếu chi ${category}${note ? " — " + note : ""}`, amount, "arrow-up-right");
       closeModal(); renderCashbook();
     } catch (err) {
       console.error("Tạo phiếu sổ quỹ thất bại:", err);
@@ -5052,7 +5072,7 @@ function openStockCheck() {
   if (!Auth.can("products")) { notify("Tài khoản này không có quyền kiểm kho."); return; }
   const db = DB.get();
   const history = (db.stockChecks || []).slice().sort((a, b) => (b.time || "").localeCompare(a.time || "")).slice(0, 5);
-  const card = openModal(`<h3>📋 Kiểm kho</h3>
+  const card = openModal(`<h3>${icon("clipboard-check", 18, "ico-blue")} Kiểm kho</h3>
     <p class="muted">Chọn các mặt hàng còn tồn để kiểm. Nhập số lượng đếm thực tế — tồn kho sẽ được cập nhật theo số đếm. Hàng có hạn sử dụng được kiểm theo từng lô: chọn đúng lô cần kiểm (VD: Bánh trứng có 2 lô HSD 26/12/2026 và 26/10/2027 thì đếm riêng từng lô). Nút <b>Hết hàng</b> đưa số lượng lô đó về 0.</p>
     <div class="toolbar" style="margin-top:10px">
       <input id="scSearch" type="search" placeholder="Tìm theo mã, tên hàng, mã lô…" autocomplete="off">
@@ -5250,7 +5270,7 @@ function openStockCheck() {
         items, totalDiff, createdBy: Auth.me() ? Auth.me().username : "",
       };
       await DB.put("stockChecks", rec);
-      DB.logActivity(`Kiểm kho ${rec.code}: ${items.length} dòng kiểm, ${changed} dòng đổi số lượng`, totalDiff, "📋");
+      DB.logActivity(`Kiểm kho ${rec.code}: ${items.length} dòng kiểm, ${changed} dòng đổi số lượng`, totalDiff, "clipboard-check");
       closeModal();
       renderProducts();
       notify(`Đã lưu bản kiểm kho ${rec.code}.\nĐã kiểm ${items.length} dòng, ${changed} dòng thay đổi số lượng.`);
