@@ -175,8 +175,16 @@ function syncCodMethodRow() {
 function newOrderCode() {
   const d = new Date();
   const base = "HD" + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
-  const n = DB.get().orders.filter((o) => o.code.startsWith(base)).length + 1;
-  return base + String(n).padStart(3, "0");
+  const orders = DB.get().orders || [];
+  let n = orders.filter((o) => String(o.code || "").startsWith(base)).length + 1;
+  let code;
+  // Kiểm tra trùng với đơn hiện có + thêm hậu tố 2 chữ số ngẫu nhiên chống trùng khi 2 máy bán cùng lúc.
+  do {
+    const suffix = Math.floor(10 + Math.random() * 90);
+    code = base + String(n).padStart(3, "0") + "-" + suffix;
+    n++;
+  } while (orders.some((o) => o.code === code));
+  return code;
 }
 function renderPOS() {
   $("#posOrderCode").textContent = newOrderCode();
@@ -211,8 +219,9 @@ function renderPOS() {
     .map(({ p }) => p);
   $("#posGrid").innerHTML = list.map((p) => {
     const out = !posSellable(p);
+    const imgUrl = typeof safeImgUrl === "function" ? safeImgUrl(p.image) : "";
     return `<button class="pos-item${out ? " out" : ""}" data-id="${p.id}" type="button">
-    <span class="thumb">${p.image ? `<img src="${p.image}" alt="">` : "🖼️"}</span>
+    <span class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</span>
     <span class="pinfo">
       <span class="pname">${esc(p.name)}</span>
       <span class="pcode">Mã: ${esc(p.code)}</span>
@@ -841,7 +850,7 @@ function openPosQuickAddCustomer(prefill) {
       $("#pqUseDup", card).onclick = () => { posCustomer = dup; closeModal(); renderPOS(); };
       return;
     }
-    const item = { id: DB.uid("kh"), code: "KH" + String(1000000 + db.customers.length + 1), name, phone, address: (fd.get("address") || "").trim(), note: "", debt: 0, totalBought: 0 };
+    const item = { id: DB.uid("kh"), code: nextCustomerCode(db), name, phone, address: (fd.get("address") || "").trim(), note: "", debt: 0, totalBought: 0 };
     await DB.put("customers", item);
     posCustomer = item;
     closeModal(); renderPOS();
@@ -852,7 +861,9 @@ $("#posClear").addEventListener("click", async () => {
   if (await confirmBox("Xóa hóa đơn", "Xóa toàn bộ hóa đơn đang tính?")) { posCart = []; posCustomer = null; posPaidManual = false; renderPOS(); setPosMobileView("pick"); }
 });
 
+let posSaving = false;
 async function saveOrder(printAfter) {
+  if (posSaving) return;
   // Chỉ lưu các dòng có số lượng > 0 (dòng về 0 vẫn nằm trong hóa đơn để
   // Sếp bấm + lại, nhưng không tính vào đơn đã lưu).
   const sell = posCart.filter((it) => it.qty > 0);
@@ -891,126 +902,141 @@ async function saveOrder(printAfter) {
       }
     } else if (it.qty > (p.stock || 0)) { notify(`"${it.name}" không đủ tồn kho.`); return; }
   }
-  const order = {
-    id: DB.uid("hd"), code: newOrderCode(), date: todayStr(), time: new Date().toISOString(),
-    customerId: posCustomer ? posCustomer.id : null,
-    customerName: posCustomer ? posCustomer.name : "Khách lẻ",
-    items: sell.map((it) => {
-      const base = { productId: it.productId, name: it.name, unit: it.unit, qty: it.qty, price: it.price, discount: it.discount || 0 };
-      // Chốt các lô đã bán vào đơn để xem lại đơn và hủy/trả hàng hoàn
-      // đúng từng lô. Lô HSD sớm nhất giữ ở trường cũ (lotId/lotCode/
-      // lotExpiry) để đơn cũ/mới đều đọc được.
-      if (it.lotQtys && Object.keys(it.lotQtys).length) {
-        const p = db.products.find((x) => x.id === it.productId);
-        base.lots = Object.entries(it.lotQtys).map(([lotId, q]) => {
-          const lot = lotOf(p, lotId);
-          return { lotId, lotCode: lot ? lot.code : "", lotExpiry: lot ? (lot.expiryDate || null) : null, qty: fmtQty(q) };
-        });
-        base.lots.sort((a, b) => String(a.lotExpiry || "9999").localeCompare(String(b.lotExpiry || "9999")));
-        base.lotId = base.lots[0].lotId;
-        base.lotCode = base.lots[0].lotCode;
-        base.lotExpiry = base.lots[0].lotExpiry;
-      }
+  posSaving = true;
+  const saveBtn = $("#posSave"), printBtn = $("#posSavePrint");
+  const oldSaveText = saveBtn ? saveBtn.textContent : "";
+  const oldPrintText = printBtn ? printBtn.textContent : "";
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Đang lưu…"; }
+  if (printBtn) { printBtn.disabled = true; printBtn.textContent = "Đang lưu…"; }
+  try {
+    const order = {
+      id: DB.uid("hd"), code: newOrderCode(), date: todayStr(), time: new Date().toISOString(),
+      customerId: posCustomer ? posCustomer.id : null,
+      customerName: posCustomer ? posCustomer.name : "Khách lẻ",
+      items: sell.map((it) => {
+        const base = { productId: it.productId, name: it.name, unit: it.unit, qty: it.qty, price: it.price, discount: it.discount || 0 };
+        // Chốt các lô đã bán vào đơn để xem lại đơn và hủy/trả hàng hoàn
+        // đúng từng lô. Lô HSD sớm nhất giữ ở trường cũ (lotId/lotCode/
+        // lotExpiry) để đơn cũ/mới đều đọc được.
+        if (it.lotQtys && Object.keys(it.lotQtys).length) {
+          const p = db.products.find((x) => x.id === it.productId);
+          base.lots = Object.entries(it.lotQtys).map(([lotId, q]) => {
+            const lot = lotOf(p, lotId);
+            return { lotId, lotCode: lot ? lot.code : "", lotExpiry: lot ? (lot.expiryDate || null) : null, qty: fmtQty(q) };
+          });
+          base.lots.sort((a, b) => String(a.lotExpiry || "9999").localeCompare(String(b.lotExpiry || "9999")));
+          base.lotId = base.lots[0].lotId;
+          base.lotCode = base.lots[0].lotCode;
+          base.lotExpiry = base.lots[0].lotExpiry;
+        }
+        if (it.isBundle) {
+          // Chốt thành phần + giá vốn 1 giỏ vào đơn (để hóa đơn in chỉ hiện
+          // tên giỏ, còn nhân viên xem lại đơn vẫn thấy thành phần đã chọn).
+          const snap = snapshotBundleComponents(it, db);
+          base.isBundle = true;
+          base.components = snap.components;
+          base.costPrice = snap.unitCost;
+        }
+        return base;
+      }),
+      discountValue: t.disc, shipping: t.ship, payment, codMethod: payment === "cod" ? posCodMethod : null, paid,
+      status: "completed", createdBy: Auth.me().username, createdByRole: Auth.me().role,
+    };
+    // Trừ kho + cập nhật công nợ / tổng mua (trừ theo lô hết hạn trước).
+    // Giỏ combo: giỏ không có tồn riêng — trừ kho từng thành phần đã chọn.
+    for (const it of sell) {
       if (it.isBundle) {
-        // Chốt thành phần + giá vốn 1 giỏ vào đơn (để hóa đơn in chỉ hiện
-        // tên giỏ, còn nhân viên xem lại đơn vẫn thấy thành phần đã chọn).
-        const snap = snapshotBundleComponents(it, db);
-        base.isBundle = true;
-        base.components = snap.components;
-        base.costPrice = snap.unitCost;
+        for (const c of it.components || []) {
+          const cp = db.products.find((x) => x.id === c.productId);
+          if (!cp) continue;
+          DB.deductFromLots(cp, (c.qty || 0) * it.qty);
+          await DB.put("products", cp);
+        }
+        continue;
       }
-      return base;
-    }),
-    discountValue: t.disc, shipping: t.ship, payment, codMethod: payment === "cod" ? posCodMethod : null, paid,
-    status: "completed", createdBy: Auth.me().username, createdByRole: Auth.me().role,
-  };
-  // Trừ kho + cập nhật công nợ / tổng mua (trừ theo lô hết hạn trước).
-  // Giỏ combo: giỏ không có tồn riêng — trừ kho từng thành phần đã chọn.
-  for (const it of sell) {
-    if (it.isBundle) {
-      for (const c of it.components || []) {
-        const cp = db.products.find((x) => x.id === c.productId);
-        if (!cp) continue;
-        DB.deductFromLots(cp, (c.qty || 0) * it.qty);
-        await DB.put("products", cp);
-      }
-      continue;
+      const p = db.products.find((x) => x.id === it.productId);
+      // Hàng chia theo lô: trừ đúng từng lô đã lấy; hàng không lô: trừ FEFO như cũ.
+      if (it.lotQtys && Object.keys(it.lotQtys).length) {
+        for (const [lotId, q] of Object.entries(it.lotQtys)) DB.deductFromLot(p, lotId, q);
+      } else DB.deductFromLots(p, it.qty);
+      await DB.put("products", p);
     }
-    const p = db.products.find((x) => x.id === it.productId);
-    // Hàng chia theo lô: trừ đúng từng lô đã lấy; hàng không lô: trừ FEFO như cũ.
-    if (it.lotQtys && Object.keys(it.lotQtys).length) {
-      for (const [lotId, q] of Object.entries(it.lotQtys)) DB.deductFromLot(p, lotId, q);
-    } else DB.deductFromLots(p, it.qty);
-    await DB.put("products", p);
+    if (posCustomer) {
+      posCustomer.totalBought = (posCustomer.totalBought || 0) + t.total;
+      if (payment === "debt") posCustomer.debt = (posCustomer.debt || 0) + t.total;
+      else if (paid < t.total) posCustomer.debt = (posCustomer.debt || 0) + (t.total - paid);
+      await DB.put("customers", posCustomer);
+    }
+    await DB.put("orders", order);
+    // Tiền mặt / Chuyển khoản / Ghi nợ đều ghi 1 dòng vào Sổ quỹ để Sổ quỹ
+    // tự nhận số liệu. Phiếu "Bán hàng" / "Bán hàng ghi nợ" được loại khỏi
+    // tổng phiếu thu để khỏi tính 2 lần — xem renderCashbook.
+    const cashCode = "PT" + Date.now().toString().slice(-6);
+    if (payment === "cash") {
+      await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code}`, orderId: order.id });
+    }
+    if (payment === "transfer") {
+      await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Chuyển khoản)`, orderId: order.id });
+    }
+    if (payment === "cod") {
+      // COD: shipper ứng tiền hàng, tự giữ phí ship — cửa hàng chỉ nhận tiền hàng.
+      // Shipper trả bằng tiền mặt thì tiền vào két; trả bằng chuyển khoản thì
+      // tiền vào ngân hàng (ghi sai là két thừa / ngân hàng thiếu).
+      const cm = posCodMethod === "transfer" ? "transfer" : "cash";
+      await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: t.total - t.ship, person: order.customerName, note: `Bán hàng ${order.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: order.id });
+    }
+    // Phí ship thu hộ / chi hộ: đơn có ship và không phải COD thì cửa hàng
+    // trả shipper bằng tiền mặt ngay lúc giao. Ô tích "Đã trả shipper"
+    // mặc định bật — lưu đơn là tự tạo phiếu chi hộ để khỏi quên (quy tắc
+    // Sếp chốt: rút két trả shipper là bắt buộc có phiếu chi).
+    if (t.ship > 0 && payment !== "cod" && posShipPaid) {
+      await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: t.ship, person: "Shipper", note: `Chi hộ phí ship ${order.code}`, orderId: order.id });
+    }
+    if (payment === "debt") {
+      await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
+    }
+    DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
+    // Đơn này chuyển từ Đơn online qua: đánh dấu đơn online "đã xác nhận"
+    // (kèm mã đơn POS) — kho đã trừ ở trên nên đơn online coi như đã chốt.
+    if (posOnlineOrderId) {
+      try {
+        const oid = posOnlineOrderId;
+        posOnlineOrderId = null;
+        const oo = (typeof onlineOrdersCache !== "undefined" ? onlineOrdersCache.find((x) => x.id === oid) : null);
+        await firebase.firestore().collection("onlineOrders").doc(oid).update({
+          status: "đã xác nhận",
+          total: t.total,
+          shipFee: t.ship,
+          posOrderCode: order.code,
+          confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          ...(oo ? { items: (oo.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })) } : {}),
+        });
+        DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "🌐");
+        // Cập nhật cache + số báo trên tab ngay: đơn này không còn "chờ xác nhận"
+        // nữa nên số báo phải mất luôn, không chờ vòng quét 30 giây. (Trước đây
+        // chỉ Firestore đổi trạng thái, cache + số báo giữ nguyên nên số báo
+        // vẫn hiện cho tới khi Sếp mở tab hoặc bấm "Đã giao xong".)
+        if (oo) oo.status = "đã xác nhận";
+        if (typeof refreshOnlineBadge === "function") refreshOnlineBadge(oo ? onlineOrdersCache : undefined);
+      } catch (e) { console.warn("Đánh dấu đơn online đã xác nhận chưa được:", e); }
+    }
+    // Lưu xong: bỏ hóa đơn vừa lưu khỏi danh sách tab, chuyển sang hóa đơn
+    // khác (hoặc tạo hóa đơn mới nếu không còn hóa đơn nào).
+    posInvoices = posInvoices.filter((v) => v.id !== posActiveId);
+    if (posInvoices.length) posApplyInvoice(posInvoices[0]);
+    else posNewInvoice();
+    if (printAfter) printOrder(order);
+    else notify(`Đã lưu hóa đơn ${order.code} - ${fmt(t.total)}đ`);
+    renderPOS();
+    setPosMobileView("pick"); // đơn mới: về lại màn hình chọn hàng
+  } catch (err) {
+    console.error("Lưu hóa đơn thất bại:", err);
+    notify(`Lưu hóa đơn chưa xong (${(err && err.message) || "lỗi không rõ"}). Kiểm tra mạng rồi thử lại.`);
+  } finally {
+    posSaving = false;
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = oldSaveText; }
+    if (printBtn) { printBtn.disabled = false; printBtn.textContent = oldPrintText; }
   }
-  if (posCustomer) {
-    posCustomer.totalBought = (posCustomer.totalBought || 0) + t.total;
-    if (payment === "debt") posCustomer.debt = (posCustomer.debt || 0) + t.total;
-    else if (paid < t.total) posCustomer.debt = (posCustomer.debt || 0) + (t.total - paid);
-    await DB.put("customers", posCustomer);
-  }
-  await DB.put("orders", order);
-  // Tiền mặt / Chuyển khoản / Ghi nợ đều ghi 1 dòng vào Sổ quỹ để Sổ quỹ
-  // tự nhận số liệu. Phiếu "Bán hàng" / "Bán hàng ghi nợ" được loại khỏi
-  // tổng phiếu thu để khỏi tính 2 lần — xem renderCashbook.
-  const cashCode = "PT" + Date.now().toString().slice(-6);
-  if (payment === "cash") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code}`, orderId: order.id });
-  }
-  if (payment === "transfer") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Chuyển khoản)`, orderId: order.id });
-  }
-  if (payment === "cod") {
-    // COD: shipper ứng tiền hàng, tự giữ phí ship — cửa hàng chỉ nhận tiền hàng.
-    // Shipper trả bằng tiền mặt thì tiền vào két; trả bằng chuyển khoản thì
-    // tiền vào ngân hàng (ghi sai là két thừa / ngân hàng thiếu).
-    const cm = posCodMethod === "transfer" ? "transfer" : "cash";
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: t.total - t.ship, person: order.customerName, note: `Bán hàng ${order.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: order.id });
-  }
-  // Phí ship thu hộ / chi hộ: đơn có ship và không phải COD thì cửa hàng
-  // trả shipper bằng tiền mặt ngay lúc giao. Ô tích "Đã trả shipper"
-  // mặc định bật — lưu đơn là tự tạo phiếu chi hộ để khỏi quên (quy tắc
-  // Sếp chốt: rút két trả shipper là bắt buộc có phiếu chi).
-  if (t.ship > 0 && payment !== "cod" && posShipPaid) {
-    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: t.ship, person: "Shipper", note: `Chi hộ phí ship ${order.code}`, orderId: order.id });
-  }
-  if (payment === "debt") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
-  }
-  DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
-  // Đơn này chuyển từ Đơn online qua: đánh dấu đơn online "đã xác nhận"
-  // (kèm mã đơn POS) — kho đã trừ ở trên nên đơn online coi như đã chốt.
-  if (posOnlineOrderId) {
-    try {
-      const oid = posOnlineOrderId;
-      posOnlineOrderId = null;
-      const oo = (typeof onlineOrdersCache !== "undefined" ? onlineOrdersCache.find((x) => x.id === oid) : null);
-      await firebase.firestore().collection("onlineOrders").doc(oid).update({
-        status: "đã xác nhận",
-        total: t.total,
-        shipFee: t.ship,
-        posOrderCode: order.code,
-        confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        ...(oo ? { items: (oo.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })) } : {}),
-      });
-      DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "🌐");
-      // Cập nhật cache + số báo trên tab ngay: đơn này không còn "chờ xác nhận"
-      // nữa nên số báo phải mất luôn, không chờ vòng quét 30 giây. (Trước đây
-      // chỉ Firestore đổi trạng thái, cache + số báo giữ nguyên nên số báo
-      // vẫn hiện cho tới khi Sếp mở tab hoặc bấm "Đã giao xong".)
-      if (oo) oo.status = "đã xác nhận";
-      if (typeof refreshOnlineBadge === "function") refreshOnlineBadge(oo ? onlineOrdersCache : undefined);
-    } catch (e) { console.warn("Đánh dấu đơn online đã xác nhận chưa được:", e); }
-  }
-  // Lưu xong: bỏ hóa đơn vừa lưu khỏi danh sách tab, chuyển sang hóa đơn
-  // khác (hoặc tạo hóa đơn mới nếu không còn hóa đơn nào).
-  posInvoices = posInvoices.filter((v) => v.id !== posActiveId);
-  if (posInvoices.length) posApplyInvoice(posInvoices[0]);
-  else posNewInvoice();
-  if (printAfter) printOrder(order);
-  else notify(`Đã lưu hóa đơn ${order.code} - ${fmt(t.total)}đ`);
-  renderPOS();
-  setPosMobileView("pick"); // đơn mới: về lại màn hình chọn hàng
 }
 $("#posSave").addEventListener("click", () => saveOrder(false));
 $("#posSavePrint").addEventListener("click", () => saveOrder(true));

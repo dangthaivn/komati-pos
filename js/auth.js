@@ -82,9 +82,14 @@ const Auth = (() => {
     // yêu cầu treo mãi thì app báo rõ để thử lại, thay vì kẹt ở "Đang đăng nhập...".
     let cred;
     try {
-      cred = await DB.withTimeout(firebase.auth().signInWithEmailAndPassword(email, password), 20000);
+      cred = await DB.withTimeout(firebase.auth().signInWithEmailAndPassword(email, password), 20000, "__KOMATI_TIMEOUT__");
     } catch (e) {
-      return { ok: false, error: "Đăng nhập quá lâu (mạng chậm hoặc mất kết nối). Kiểm tra mạng rồi thử lại." };
+      // Chỉ bắt lỗi hết thời gian chờ; các lỗi Firebase Auth (sai mật khẩu, khóa tài khoản...)
+      // ném ra để login() dịch đúng mã lỗi bằng firebaseErr().
+      if (e && e.message === "__KOMATI_TIMEOUT__") {
+        return { ok: false, error: "Đăng nhập quá lâu (mạng chậm hoặc mất kết nối). Kiểm tra mạng rồi thử lại." };
+      }
+      throw e;
     }
     // Đăng nhập xong mới được đọc Firestore: tải dữ liệu thật về trước khi
     // tìm hồ sơ nhân viên (trước đây app đọc Firestore ngay lúc khởi động,
@@ -96,12 +101,24 @@ const Auth = (() => {
     }
     const db = DB.get();
     const base = username.split("@")[0];
-    let emp = db.employees.find((e) => e.username === username)
+    let emp = db.employees.find((e) => e.id === cred.user.uid)
+      || db.employees.find((e) => e.username === username)
       || db.employees.find((e) => e.username === base);
     if (!emp) {
-      const isAdmin = base === "admin";
-      emp = { id: cred.user.uid, username: base, name: isAdmin ? "Quản trị viên" : base, role: isAdmin ? "Quản trị" : "Bán hàng", permissions: (isAdmin ? ROLE_PRESETS["Quản trị"] : ROLE_PRESETS["Bán hàng"]).slice(), phone: "", note: "" };
-      await DB.put("employees", emp);
+      // Bỏ logic tự gán quyền Quản trị theo tiền tố "admin": chỉ khởi tạo tài khoản
+      // Quản trị gốc đúng 1 lần khi chưa có Quản trị nào và đúng email admin@komati.local.
+      const hasAnyAdmin = db.employees.some((e) => e.role === "Quản trị");
+      const isBootstrapAdmin = !hasAnyAdmin && String(cred.user.email || "").toLowerCase() === "admin@komati.local";
+      emp = {
+        id: cred.user.uid,
+        username: base,
+        name: isBootstrapAdmin ? "Quản trị viên" : base,
+        role: isBootstrapAdmin ? "Quản trị" : "Bán hàng",
+        permissions: (isBootstrapAdmin ? ROLE_PRESETS["Quản trị"] : ROLE_PRESETS["Bán hàng"]).slice(),
+        phone: "",
+        note: "",
+      };
+      try { await DB.put("employees", emp); } catch (_) { /* nhân viên thường không có quyền ghi employees */ }
     }
     return { ok: true, user: emp };
   }
@@ -161,7 +178,8 @@ const Auth = (() => {
       // đang đăng nhập (tránh khôi phục nhầm sang tài khoản khác).
       if (DB.isFirebase() && typeof firebase !== "undefined" && firebase.auth) {
         const fu = firebase.auth().currentUser;
-        const fuName = fu && fu.email ? fu.email.split("@")[0] : "";
+        if (!fu) return null;
+        const fuName = fu.email ? fu.email.split("@")[0] : "";
         if (fuName && fuName !== s.username) {
           try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
           try { sessionStorage.removeItem(SESSION_KEY); } catch (e) { /* bỏ qua */ }
@@ -214,10 +232,10 @@ const Auth = (() => {
     let secondary = null;
     try {
       secondary = firebase.initializeApp(window.KOMATI_FIREBASE_CONFIG, "komati-secondary-" + Date.now());
-      await secondary.auth().createUserWithEmailAndPassword(email, password);
-      return { ok: true, created: true };
+      const cred = await secondary.auth().createUserWithEmailAndPassword(email, password);
+      return { ok: true, created: true, uid: cred && cred.user ? cred.user.uid : "" };
     } catch (e) {
-      if (e && e.code === "auth/email-already-in-use") return { ok: true, created: false, existed: true };
+      if (e && e.code === "auth/email-already-in-use") return { ok: true, created: false, existed: true, uid: "" };
       return { ok: false, message: firebaseErr(e && e.code) };
     } finally {
       if (secondary) { try { await secondary.delete(); } catch (e) { /* bỏ qua */ } }
