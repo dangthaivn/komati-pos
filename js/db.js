@@ -39,24 +39,13 @@ const DB = (() => {
       { id: "cat_khac", name: "Vật dụng" },
     ];
     const products = [
-      { id: "sp_cherry_kg", code: "SP001972", name: "Quả Anh Đào (Cherry) Đỏ Royal Lynn (King Red) ÚC", categoryId: "cat_trai", costPrice: 640000, price: 775000, unit: "Kg", units: [{ name: "Thùng", factor: 5, price: 3875000 }], stock: 4.5, expiryDate: null, image: "" },
-      { id: "sp_cherry_thung", code: "SP001973", name: "Quả Anh Đào (Cherry) Đỏ Royal Lynn (King Red) ÚC (Thùng)", categoryId: "cat_trai", costPrice: 3200000, price: 3875000, unit: "Thùng", units: [], stock: 0.9, expiryDate: null, image: "" },
-      { id: "sp_quyt_hop", code: "SP001970", name: "Quả quýt tươi đóng 2kg/hộp", categoryId: "cat_viet", costPrice: 126000, price: 180000, unit: "Hộp", units: [{ name: "Kg", factor: 0.5, price: 90000 }], stock: 12.5, expiryDate: null, image: "" },
-      { id: "sp_quyt_kg", code: "SP001969", name: "Quả quýt tươi đóng 2kg/hộp (Kg)", categoryId: "cat_viet", costPrice: 63214, price: 90000, unit: "Kg", units: [], stock: 20, expiryDate: null, image: "" },
-      { id: "sp_nho", code: "SP001965", name: "Nho xanh không hạt Green Envy (Royalty) - Mỹ", categoryId: "cat_trai", costPrice: 162500, price: 210000, unit: "Kg", units: [], stock: 80, expiryDate: null, image: "" },
-      { id: "sp_tao", code: "SP001959", name: "Táo quả tươi - 7kg/thùng", categoryId: "cat_trai", costPrice: 84000, price: 115000, unit: "Kg", units: [{ name: "Thùng", factor: 7, price: 805000 }], stock: 0, expiryDate: null, image: "" },
-      { id: "sp_nho_tuoi", code: "SP001957", name: "Quả nho tươi đóng 1.5kg/hộp", categoryId: "cat_trai", costPrice: 115500, price: 165000, unit: "Hộp", units: [], stock: 0.01, expiryDate: null, image: "" },
-      { id: "sp_gio550", code: "SP001962", name: "Giỏ quà trái cây 550", categoryId: "cat_gio", costPrice: 405356, price: 550000, unit: "Giỏ", units: [], stock: 0, expiryDate: null, image: "" },
-      { id: "sp_gio1500", code: "SP001963", name: "Giỏ quà trái cây 1500", categoryId: "cat_gio", costPrice: 1100000, price: 1500000, unit: "Giỏ", units: [], stock: 3, expiryDate: null, image: "" },
-      { id: "sp_tui", code: "SP001971", name: "Túi giấy kích thước 24x24x23", categoryId: "cat_khac", costPrice: 6480, price: 10000, unit: "Cái", units: [], stock: 540, expiryDate: null, image: "" },
+      { id: "sp_mau_a", code: "SP000001", name: "Sản phẩm mẫu A", categoryId: "cat_trai", costPrice: 100000, price: 150000, unit: "Kg", units: [{ name: "Thùng", factor: 5, price: 750000 }], stock: 10, expiryDate: null, image: "" },
+      { id: "sp_mau_b", code: "SP000002", name: "Sản phẩm mẫu B", categoryId: "cat_viet", costPrice: 60000, price: 90000, unit: "Hộp", units: [], stock: 15, expiryDate: null, image: "" },
+      { id: "sp_mau_c", code: "SP000003", name: "Giỏ quà mẫu A", categoryId: "cat_gio", costPrice: 300000, price: 450000, unit: "Giỏ", units: [], stock: 3, expiryDate: null, image: "" },
     ];
     const customers = [
-      { id: "kh_001", code: "KH1000046", name: "NGÂN HÀNG THƯƠNG MẠI CỔ PHẦN Á CHÂU", phone: "", address: "", note: "", debt: 0, totalBought: 550050 },
-      { id: "kh_002", code: "KH1000045", name: "CÔNG TY TNHH MYTEAM VIETNAM", phone: "", address: "", note: "", debt: 0, totalBought: 800000 },
-      { id: "kh_003", code: "KH1000042", name: "Công đoàn cơ sở Bảo hiểm xã hội thành phố Huế", phone: "", address: "", note: "", debt: 0, totalBought: 2200300 },
-      { id: "kh_004", code: "KH1000040", name: "Trường Đại Học Y - Dược, Đại học Huế", phone: "", address: "", note: "", debt: 0, totalBought: 4800345 },
-      { id: "kh_005", code: "KH1000034", name: "HỘ KINH DOANH MIHAN", phone: "", address: "", note: "", debt: 0, totalBought: 13401040 },
-      { id: "kh_006", code: "KH1000033", name: "CÔNG TY TNHH SNOW BRICKS", phone: "", address: "", note: "", debt: 0, totalBought: 500000 },
+      { id: "kh_mau_a", code: "KH1000001", name: "Khách hàng mẫu A", phone: "", address: "", note: "", debt: 0, totalBought: 0 },
+      { id: "kh_mau_b", code: "KH1000002", name: "Khách hàng mẫu B", phone: "", address: "", note: "", debt: 0, totalBought: 0 },
     ];
     return {
       meta: { seededAt: t, version: 1 },
@@ -186,20 +175,27 @@ const DB = (() => {
     });
     data.settings = settingsDoc.exists ? settingsDoc.data() : seed().settings;
     if (!seedMarker.exists) {
-      // Lần đầu nối Firebase (hoặc lần ghi mẫu trước bị ngắt giữa chừng, ví dụ
-      // tải lại trang lúc đang đăng nhập lần đầu): chỉ ghi thêm những mục mẫu
-      // còn thiếu, rồi đánh dấu đã ghi xong để lần sau không ghi lại — kể cả
-      // khi Sếp đã xóa hàng mẫu.
-      const s = seed();
-      s.products.forEach(ensureLots);
-      const jobs = [];
-      if (!settingsDoc.exists) jobs.push(saveToFirestore("settings", s.settings));
-      const missing = (coll, items) => items.filter((it) => !data[coll].some((x) => x.id === it.id));
-      for (const c of missing("categories", s.categories)) { data.categories.push(c); jobs.push(saveToFirestore("categories", c)); }
-      for (const p of missing("products", s.products)) { data.products.push(p); jobs.push(saveToFirestore("products", p)); }
-      for (const cu of missing("customers", s.customers)) { data.customers.push(cu); jobs.push(saveToFirestore("customers", cu)); }
-      jobs.push(fs.collection("settings").doc("seed").set({ done: true, at: new Date().toISOString() }));
-      await Promise.all(jobs);
+      // Bảo vệ dữ liệu thật: nếu Firestore đã có sản phẩm/khách hàng/đơn hàng/nhóm hàng
+      // thì tuyệt đối KHÔNG ghi đè hay chèn thêm dữ liệu mẫu, chỉ đánh dấu seed đã xong.
+      const hasRealData = data.products.length > 0 || data.customers.length > 0 || data.orders.length > 0 || data.categories.length > 0;
+      if (hasRealData) {
+        fs.collection("settings").doc("seed").set({ done: true, at: new Date().toISOString() }).catch(() => {});
+      } else {
+        // Lần đầu nối Firebase trên kho hoàn toàn trống: ghi dữ liệu mẫu rồi đánh dấu xong.
+        // Bọc try/catch để không lỗi nếu nhân viên thường đăng nhập trước Admin.
+        try {
+          const s = seed();
+          s.products.forEach(ensureLots);
+          const jobs = [];
+          if (!settingsDoc.exists) jobs.push(saveToFirestore("settings", s.settings));
+          const missing = (coll, items) => items.filter((it) => !data[coll].some((x) => x.id === it.id));
+          for (const c of missing("categories", s.categories)) { data.categories.push(c); jobs.push(saveToFirestore("categories", c)); }
+          for (const p of missing("products", s.products)) { data.products.push(p); jobs.push(saveToFirestore("products", p)); }
+          for (const cu of missing("customers", s.customers)) { data.customers.push(cu); jobs.push(saveToFirestore("customers", cu)); }
+          jobs.push(fs.collection("settings").doc("seed").set({ done: true, at: new Date().toISOString() }));
+          await Promise.all(jobs);
+        } catch (e) { console.warn("Bỏ qua khởi tạo dữ liệu mẫu (không đủ quyền ghi settings hoặc lỗi mạng):", e); }
+      }
     }
     data.products.forEach(ensureLots);
     await backfillActivity(data);
@@ -219,12 +215,120 @@ const DB = (() => {
     }
     return data;
   }
+  // Dữ liệu công khai cho trang shop (publicProducts): CHỈ giữ trường hiển thị
+  // cho khách, tuyệt đối không chứa giá vốn (costPrice), lô (lots), HSD (expiryDate).
+  function toPublicProduct(p) {
+    if (!p || !p.id) return null;
+    const pub = {
+      id: p.id,
+      code: p.code || "",
+      name: p.name || "",
+      categoryId: p.categoryId || "",
+      price: Number(p.price) || 0,
+      unit: p.unit || "",
+      image: p.image || "",
+      stock: roundQty(p.stock),
+      isBundle: !!p.isBundle,
+    };
+    if (typeof p.shopOrder === "number") pub.shopOrder = p.shopOrder;
+    return pub;
+  }
+  // Chuẩn hóa email đăng nhập Firebase Auth từ username (khớp js/auth.js).
+  function employeeEmail(username) {
+    const u = String(username || "").trim().toLowerCase();
+    if (!u) return "";
+    return u.includes("@") ? u : u + "@komati.local";
+  }
   async function saveToFirestore(coll, item) {
     if (coll === "settings") { await fs.collection("settings").doc("store").set(item); return; }
     await fs.collection(coll).doc(item.id).set(item);
+    // Tự động đồng bộ bản công khai sang publicProducts khi lưu/sửa/đổi tồn kho sản phẩm.
+    if (coll === "products") {
+      const pub = toPublicProduct(item);
+      if (pub) fs.collection("publicProducts").doc(item.id).set(pub).catch((e) => console.warn("Đồng bộ publicProducts lỗi:", e));
+    }
+    // Tự động đồng bộ bảng ánh xạ staffEmails/<email> khi Quản trị thêm/sửa nhân viên.
+    if (coll === "employees") {
+      const em = employeeEmail(item.username);
+      if (em) {
+        fs.collection("staffEmails").doc(em).set({
+          role: item.role || "Bán hàng",
+          employeeId: item.id,
+          username: item.username || "",
+          updatedAt: new Date().toISOString(),
+        }).catch((e) => console.warn("Đồng bộ staffEmails lỗi:", e));
+      }
+    }
   }
-  async function deleteFromFirestore(coll, id) { await fs.collection(coll).doc(id).delete(); }
-
+  async function deleteFromFirestore(coll, id, prevItem) {
+    await fs.collection(coll).doc(id).delete();
+    if (coll === "products") {
+      fs.collection("publicProducts").doc(id).delete().catch((e) => console.warn("Xóa publicProducts lỗi:", e));
+    }
+    // Khi xóa nhân viên, xóa luôn bản ghi staffEmails để thu hồi quyền Firestore ngay lập tức.
+    if (coll === "employees" && prevItem) {
+      const em = employeeEmail(prevItem.username);
+      if (em && em !== "admin@komati.local") {
+        fs.collection("staffEmails").doc(em).delete().catch((e) => console.warn("Xóa staffEmails lỗi:", e));
+      }
+    }
+  }
+  // Đồng bộ toàn bộ employees hiện có -> staffEmails (đảm bảo nhân viên cũ có doc ID emp_... không bị khóa nhầm).
+  async function syncAllStaffEmails() {
+    if (!fs) return { synced: 0, removed: 0 };
+    const list = (store && Array.isArray(store.employees)) ? store.employees : [];
+    const validEmails = new Set(["admin@komati.local"]);
+    const jobs = [];
+    for (const emp of list) {
+      const em = employeeEmail(emp.username);
+      if (!em) continue;
+      validEmails.add(em);
+      jobs.push(fs.collection("staffEmails").doc(em).set({
+        role: emp.role || "Bán hàng",
+        employeeId: emp.id,
+        username: emp.username || "",
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+    await Promise.all(jobs);
+    let removed = 0;
+    try {
+      const snap = await fs.collection("staffEmails").get();
+      const stale = snap.docs.filter((d) => !validEmails.has(d.id));
+      await Promise.all(stale.map((d) => d.ref.delete()));
+      removed = stale.length;
+    } catch (e) { console.warn("Dọn staffEmails cũ chưa được:", e); }
+    return { synced: jobs.length, removed };
+  }
+  // Đồng bộ toàn bộ products -> publicProducts (dùng khi mới bật rules hoặc rà soát lại dữ liệu web).
+  async function syncAllPublicProducts(onProgress) {
+    if (!fs) return { synced: 0, removed: 0 };
+    const list = (store && Array.isArray(store.products)) ? store.products : [];
+    const total = list.length;
+    const validIds = new Set(list.map((p) => p.id));
+    let done = 0;
+    const BATCH = 20;
+    for (let i = 0; i < total; i += BATCH) {
+      const slice = list.slice(i, i + BATCH);
+      await Promise.all(slice.map((p) => {
+        const pub = toPublicProduct(p);
+        return pub ? fs.collection("publicProducts").doc(p.id).set(pub) : Promise.resolve();
+      }));
+      done = Math.min(total, i + slice.length);
+      if (typeof onProgress === "function") onProgress(done, total);
+    }
+    // Dọn các bản ghi thừa trên publicProducts không còn trong products.
+    let removed = 0;
+    try {
+      const snap = await fs.collection("publicProducts").get();
+      const stale = snap.docs.filter((d) => !validIds.has(d.id));
+      for (let i = 0; i < stale.length; i += BATCH) {
+        await Promise.all(stale.slice(i, i + BATCH).map((d) => d.ref.delete()));
+      }
+      removed = stale.length;
+    } catch (e) { console.warn("Dọn publicProducts cũ chưa được:", e); }
+    return { synced: total, removed };
+  }
   // Cấu trúc rỗng dùng trước khi đăng nhập: Firestore cấm mọi truy cập khi
   // chưa xác thực, nên không thể đọc dữ liệu thật ở bước khởi động.
   function emptyShell() {
@@ -301,8 +405,11 @@ const DB = (() => {
   }
   async function remove(coll, id) {
     const arr = store[coll];
+    const prevItem = Array.isArray(arr) ? arr.find((x) => x.id === id) : null;
+    // Đợi xóa trên Firestore thành công rồi mới xóa khỏi store cục bộ để tránh lệch UI nếu mất mạng.
+    if (fs) await withTimeout(deleteFromFirestore(coll, id, prevItem), 15000, "Xóa trên máy chủ quá lâu (15 giây). Kiểm tra mạng rồi thử lại.");
     if (Array.isArray(arr)) { const i = arr.findIndex((x) => x.id === id); if (i >= 0) arr.splice(i, 1); }
-    if (fs) await deleteFromFirestore(coll, id); else saveDemo();
+    if (!fs) saveDemo();
   }
   // Nhật ký cửa hàng (Hoạt động gần đây ở Tổng quan): mỗi mục ghi vào
   // Firestore để tải lại trang / đổi máy vẫn còn. Trước đây hàm này chỉ
@@ -370,5 +477,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, syncAllStaffEmails };
 })();
