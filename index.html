@@ -3,12 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0b5ed7">
-<meta name="description" content="KOMATI — Bán hàng và quản lý cửa hàng">
-<title>KOMATI — Bán hàng và quản lý cửa hàng</title>
+<meta name="theme-color" content="#0052d1">
+<meta name="description" content="KOMATI Pos — Gọn từng đơn, chuẩn từng số.">
+<title>KOMATI Pos — Gọn từng đơn, chuẩn từng số.</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -25,9 +26,9 @@
 <!-- ============ MÀN HÌNH ĐĂNG NHẬP ============ -->
 <div id="loginScreen" class="login-screen">
   <div class="login-card">
-    <div class="login-logo"><span>K</span></div>
-    <h1>KOMATI</h1>
-    <p class="login-sub">Bán hàng và quản lý cửa hàng</p>
+    <div class="login-logo"><img src="icons/icon-192.png" alt="KOMATI Pos"></div>
+    <h1>KOMATI Pos</h1>
+    <p class="login-sub">Gọn từng đơn, chuẩn từng số.</p>
     <form id="loginForm" autocomplete="off">
       <label>Tên đăng nhập
         <input id="loginUser" type="text" autocomplete="username" autocapitalize="off" spellcheck="false">
@@ -42,8 +43,10 @@
       <p id="loginError" class="error" hidden></p>
       <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
     </form>
-    <p id="loginVersion" class="login-version muted"></p>
-    <button id="loginUpdateBtn" class="btn btn-outline btn-block" type="button" style="margin-top:10px">⟳ Kiểm tra bản mới</button>
+    <div class="login-footer">
+      <span id="loginVersion" class="login-version"></span>
+      <button id="loginUpdateBtn" class="btn btn-outline login-update-btn" type="button">Kiểm tra phiên bản mới</button>
+    </div>
   </div>
 </div>
 
@@ -51,7 +54,7 @@
 <div id="app" hidden>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brandHome"><span class="brand-mark">K</span><span class="brand-name">KOMATI</span></div>
+      <div class="brand" id="brandHome"><img class="brand-mark" src="icons/icon-192.png" alt="KOMATI Pos"><span class="brand-name">KOMATI Pos</span></div>
       <nav class="topnav" id="topnav">
         <button class="nav-tab active" data-view="dashboard" type="button">Tổng quan</button>
         <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
@@ -277,11 +280,12 @@
       </div>
     </section>
 
-
+    <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
     <section id="view-shopSettings" class="view" hidden>
       <div class="page-head">
         <h2>Cài đặt Website</h2>
         <div class="period-picker">
+          <button id="syncPublicProductsBtn" class="btn btn-outline" type="button" hidden title="Đồng bộ toàn bộ hàng hóa sang kho công khai của trang web (ẩn giá vốn, lô, HSD)">🔄 Đồng bộ hàng lên web</button>
           <a class="btn btn-outline" href="./shop/" target="_blank" rel="noopener">🌐 Mở trang bán hàng</a>
         </div>
       </div>
@@ -524,14 +528,12 @@
     </section>
   </main>
 
-  <!-- Bottom nav (điện thoại): Tổng quan - Hàng hóa - Đơn hàng - Đơn online - Sổ quỹ - Khác.
-       Nút Bán hàng không có ở đây vì trên thanh top đã có nút Bán hàng;
-       Khách hàng nằm trong menu Khác (v130-dev). -->
+  <!-- Bottom nav (điện thoại): Tổng quan - Hàng hóa - Đơn hàng - Sổ quỹ - Khác.
+       Nút Bán hàng đã có trên thanh top; Đơn online nằm trong menu Khác. -->
   <nav class="bottomnav" id="bottomnav">
     <button class="bn-tab active" data-view="dashboard" type="button">📊<span>Tổng quan</span></button>
     <button class="bn-tab" data-view="products" type="button">📦<span>Hàng hóa</span></button>
     <button class="bn-tab" data-view="orders" type="button">🧾<span>Đơn hàng</span></button>
-    <button class="bn-tab" data-view="onlineOrders" type="button">🌐<span>Đơn online</span><span class="badge badge-red onlineBadge bn-badge" hidden>0</span></button>
     <button class="bn-tab" data-view="cashbook" type="button">💰<span>Sổ quỹ</span></button>
     <button class="bn-tab" data-view="more" type="button">☰<span>Khác</span></button>
   </nav>

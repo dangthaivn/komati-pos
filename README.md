@@ -1,4 +1,4 @@
-# KOMATI — Bán hàng và quản lý cửa hàng (PWA)
+# KOMATI Pos — Gọn từng đơn, chuẩn từng số. (PWA)
 
 App bán hàng cho cửa hàng trái cây: Tổng quan, Hàng hóa, Đơn hàng, Khách hàng
 & công nợ, Nhân viên & phân quyền, Sổ quỹ, In ấn 80mm, Bán hàng (POS).
@@ -7,11 +7,11 @@ Dùng được trên cả máy tính và điện thoại, cài đặt được n
 ## Chạy thử ngay (chế độ demo, chưa cần Firebase)
 
 Mở `index.html` bằng trình duyệt (hoặc xem trên GitHub Pages sau khi deploy).
-Dữ liệu demo lưu trên trình duyệt đang dùng (localStorage), đã nạp sẵn hàng hóa
-và khách hàng thật của Farm Plus lấy từ ảnh tham chiếu KiotViet.
+Dữ liệu demo lưu trên trình duyệt đang dùng (localStorage), có sẵn một vài
+sản phẩm và khách hàng mẫu giả lập để thử giao diện.
 
-- Đăng nhập: tên `admin` — mật khẩu `123456` (tài khoản quản lý mặc định).
-  **Đổi mật khẩu ngay sau lần đăng nhập đầu** (tab Nhân viên → Đổi mật khẩu).
+- Đăng nhập bằng tài khoản quản trị mặc định của chế độ demo (đổi mật khẩu ngay
+  sau lần đăng nhập đầu tại tab Nhân viên → Đổi mật khẩu).
 - Màn hình đăng nhập không gợi ý hay điền sẵn tài khoản/mật khẩu. Nút "Ghi nhớ
   đăng nhập" chỉ lưu tên đăng nhập, mật khẩu luôn phải tự gõ.
 
@@ -33,8 +33,7 @@ Làm theo 8 bước trong `firebase-config.js`. Tóm tắt:
 2. Authentication → bật Email/Password.
 3. Firestore Database → Create database → production mode → `asia-southeast1`.
 4. Project settings → tạo Web app → copy `firebaseConfig` dán vào `firebase-config.js`.
-5. Authentication → Users → Add user: `admin@komati.local` / `123456`
-   (đổi mật khẩu sau lần đăng nhập đầu).
+5. Authentication → Users → Add user cho tài khoản quản trị (đặt mật khẩu mạnh).
 6. Firestore → Rules → dán nội dung `firestore.rules` → Publish.
 7. Deploy lại app. Từ lúc này dữ liệu lưu trên Firestore; chế độ demo tắt.
 
