@@ -49,8 +49,19 @@ html, body { overflow-x: hidden; overflow-x: clip; }
 h2 { font-size: 22px; margin: 0; }
 h3 { font-size: 16px; margin: 0; }
 
+/* ---------- Hệ thống icon Lucide SVG (chuẩn KOMATI) ---------- */
+.ico-svg { display: inline-block; vertical-align: -0.18em; flex-shrink: 0; }
+.ico-blue { color: #0052d1; }
+.ico-green { color: var(--green); }
+.ico-amber { color: var(--amber); }
+.ico-red { color: var(--red); }
+.ico-muted { color: var(--muted); }
+@keyframes komatiSpin { to { transform: rotate(360deg); } }
+.ico-spin { animation: komatiSpin .9s linear infinite; }
+
 /* ---------- Nút ---------- */
-.btn { border: none; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #eef2f7; color: var(--text); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #eef2f7; color: var(--text); text-decoration: none; }
+.btn-left { justify-content: flex-start; }
 .btn-primary { background: var(--blue); color: #fff; }
 .btn-primary:hover { background: var(--blue-dark); }
 .btn-outline { background: #fff; border: 1px solid var(--line); }
@@ -69,7 +80,8 @@ h3 { font-size: 16px; margin: 0; }
 /* Ngày giao đơn đặt hàng: máy tính hiện đủ ngày + giờ, điện thoại chỉ
    hiện ngày/tháng/năm (v183-dev). */
 .pre-date-short { display: none; }
-.topbar #logoutBtn { display: inline-flex; align-items: center; justify-content: center; }
+.topbar #logoutBtn { display: inline-flex; align-items: center; justify-content: center; color: #fff; padding: 7px 9px; border-radius: 8px; }
+.topbar #logoutBtn:hover { background: rgba(255,255,255,.15); }
 .btn-ghost { background: transparent; color: var(--muted); }
 .btn-block { width: 100%; padding: 12px; }
 .btn-sm { padding: 6px 10px; font-size: 13px; }
@@ -147,12 +159,12 @@ button { cursor: pointer; user-select: none; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; display: block; object-fit: contain; flex: none; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
 .topnav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .topnav::-webkit-scrollbar { display: none; }
-.nav-tab { background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.nav-tab { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
 .nav-tab:hover { background: rgba(255,255,255,.15); color: #fff; }
 .nav-tab.active { background: rgba(0,0,0,.25); color: #fff; cursor: default; }
 .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-.bell { position: relative; cursor: pointer; font-size: 18px; }
-.bell b { position: absolute; top: -6px; right: -8px; background: var(--red); color: #fff; font-size: 10px; border-radius: 999px; padding: 1px 5px; }
+.bell { position: relative; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: #fff; padding: 4px; }
+.bell b { position: absolute; top: -4px; right: -6px; background: var(--red); color: #fff; font-size: 10px; border-radius: 999px; padding: 1px 5px; }
 /* Bảng thông báo khi bấm chuông (v66): hiện cảnh báo HSD, chấm xanh cho
    mục chưa xem, bấm 1 mục thì sang tab Hàng hóa và tìm mặt hàng đó. */
 .topbar-right { position: relative; }
@@ -163,14 +175,14 @@ button { cursor: pointer; user-select: none; }
 .notif-tab .tab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-left: 2px; vertical-align: middle; }
 .notif-item { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .notif-item:hover { background: #f8fafc; }
-.notif-ico { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; background: #eef2f7; border-radius: 50%; font-size: 16px; }
+.notif-ico { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; background: #eff6ff; color: #0052d1; border-radius: 50%; }
 .notif-body { flex: 1; min-width: 0; }
 .notif-title { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
 .notif-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
 .notif-sub.expired { color: var(--red); font-weight: 600; }
 .notif-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--blue); margin-top: 6px; }
 .notif-empty { padding: 20px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
-.user-label { font-size: 13.5px; font-weight: 600; }
+.user-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; }
 .topbar .btn-ghost { color: #fff; font-size: 18px; padding: 6px 8px; }
 
 /* ---------- Bố cục chung ---------- */
@@ -211,7 +223,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .stat-grid-2 { grid-template-columns: repeat(2, 1fr); }
 .stat-grid-4 { grid-template-columns: repeat(4, 1fr); }
 .stat-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
-.stat-label { display: block; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.stat-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); font-weight: 600; }
 .stat-card b { display: block; font-size: 26px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .stat-sub { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .dash-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: start; }
@@ -251,7 +263,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 .activity-item { display: flex; gap: 10px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .activity-item > div { min-width: 0; }
 .activity-item:last-child { border-bottom: none; }
-.activity-item .ico { font-size: 18px; }
+.activity-item .ico { width: 30px; height: 30px; border-radius: 8px; background: #f1f5f9; display: inline-flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; }
 .activity-item .amt { margin-left: auto; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .activity-item .time { color: var(--muted); font-size: 12.5px; }
 
@@ -303,6 +315,10 @@ body.modal-open { overflow: hidden; }
 .toast { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(15,23,42,.35); pointer-events: none; padding: 16px; }
 .toast[hidden] { display: none; }
 .toast-card { pointer-events: auto; background: #fff; border-radius: 12px; padding: 20px 24px; min-width: 280px; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.toast-ico { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px; margin: 0 auto 10px; background: #eff6ff; color: #0052d1; }
+.toast-ico.ok { background: var(--green-bg); color: var(--green); }
+.toast-ico.warn { background: var(--amber-bg); color: var(--amber); }
+.toast-ico.err { background: var(--red-bg); color: var(--red); }
 .toast-card p { margin: 0 0 16px; font-size: 15px; line-height: 1.5; white-space: pre-line; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 8px; }
@@ -350,14 +366,15 @@ body.modal-open { overflow: hidden; }
 #posRefreshBtn { white-space: nowrap; }
 .pos-search input { flex: 1; width: 100%; padding: 10px 44px 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
 /* Nút quét mã vạch nằm một bên góc trong ô tìm kiếm. */
-.scan-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; padding: 6px; cursor: pointer; border-radius: 8px; }
+.scan-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; padding: 6px; cursor: pointer; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #475569; }
+.scan-btn:hover { color: #0052d1; }
 .scan-btn:active { background: #eef2f7; }
 .scan-icon { width: 24px; height: 24px; display: block; }
 .pos-search select { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 /* COD: chọn shipper trả tiền hàng bằng tiền mặt hay chuyển khoản (hiện chỉ
    khi đang chọn COD). Tiền vào két hay vào ngân hàng tùy nút này. */
 .cod-method { display: inline-flex; gap: 6px; margin-left: 6px; }
-.cod-method-btn { padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font-size: 13px; font-weight: 700; color: #334155; }
+.cod-method-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font-size: 13px; font-weight: 700; color: #334155; }
 .cod-method-btn.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
 /* Nhập hàng nhanh nhiều lô: mỗi dòng là 1 lô mới (mã lô + số lượng + HSD). */
 .si-lot-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; flex-wrap: wrap; }
@@ -987,7 +1004,7 @@ select.mini-input { width: auto; }
 .pre-remind-banner { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 12px; background: var(--amber-bg); border: 2px solid var(--amber); border-radius: 12px; box-shadow: 0 10px 30px rgba(15,23,42,.3); padding: 12px 14px; width: max-content; max-width: min(92vw, 560px); }
 .pre-remind-banner[hidden] { display: none; }
 .pre-remind-body { min-width: 0; }
-.pre-remind-title { font-size: 15px; font-weight: 700; }
+.pre-remind-title { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; }
 .pre-remind-text { font-size: 14px; line-height: 1.45; margin-top: 2px; }
 @media (max-width: 720px) {
   .pre-top { grid-template-columns: 1fr; }
