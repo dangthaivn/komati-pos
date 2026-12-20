@@ -492,7 +492,7 @@ const DB = (() => {
   // Firestore để tải lại trang / đổi máy vẫn còn. Trước đây hàm này chỉ
   // ghi vào bộ nhớ trong phiên nên nhật ký luôn trống sau khi tải lại —
   // đó là lý do Sếp thấy "Chưa có hoạt động nào."
-  function logActivity(text, amount, icon = "🧾", time = new Date()) {
+  function logActivity(text, amount, icon = "receipt", time = new Date()) {
     const entry = { id: uid("ac"), text, amount, icon, time: time.toISOString() };
     store.activity.unshift(entry);
     const dropped = store.activity.splice(60);
@@ -517,9 +517,9 @@ const DB = (() => {
     const orderRevenue = (o) => (o.items || []).reduce((s, it) => s + (it.price || 0) * (it.qty || 0) - (it.discount || 0), 0) - (o.discountValue || 0) + (o.shipping || 0);
     for (const o of data.orders || []) {
       const rev = orderRevenue(o);
-      if (o.status === "returned") push(`Trả hàng hóa đơn ${o.code}`, rev, "↩️", at(o));
-      else if (o.status === "cancelled") push(`Hủy hóa đơn ${o.code}`, rev, "🗑️", at(o));
-      else push(`Bán đơn hàng ${o.code} cho ${o.customerName || "Khách lẻ"}`, rev, "🛒", at(o));
+      if (o.status === "returned") push(`Trả hàng hóa đơn ${o.code}`, rev, "rotate-ccw", at(o));
+      else if (o.status === "cancelled") push(`Hủy hóa đơn ${o.code}`, rev, "trash-2", at(o));
+      else push(`Bán đơn hàng ${o.code} cho ${o.customerName || "Khách lẻ"}`, rev, "shopping-cart", at(o));
     }
     // Phiếu tự sinh theo đơn hàng / nhập kho / trả hàng đã có dòng nhật ký
     // riêng từ dữ liệu gốc nên bỏ qua ở đây để khỏi ghi trùng.
@@ -528,20 +528,20 @@ const DB = (() => {
       if (AUTO_CATS.includes(x.category)) continue;
       if (x.category === "Khách trả nợ") {
         const c = x.customerId ? byId("customers", x.customerId) : null;
-        push(`${c ? c.name : (x.person || "Khách hàng")} trả nợ`, x.amount, "💵", at(x));
+        push(`${c ? c.name : (x.person || "Khách hàng")} trả nợ`, x.amount, "banknote", at(x));
       } else if (x.category === "Thu tiền khách trả") {
-        push(`${x.person || "Khách hàng"} trả nợ`, x.amount, "💵", at(x));
-      } else if (x.type === "in") push(`Phiếu thu ${x.category}${x.note ? " — " + x.note : ""}`, x.amount, "💵", at(x));
-      else push(`Phiếu chi ${x.category}${x.note ? " — " + x.note : ""}`, x.amount, "💸", at(x));
+        push(`${x.person || "Khách hàng"} trả nợ`, x.amount, "banknote", at(x));
+      } else if (x.type === "in") push(`Phiếu thu ${x.category}${x.note ? " — " + x.note : ""}`, x.amount, "banknote", at(x));
+      else push(`Phiếu chi ${x.category}${x.note ? " — " + x.note : ""}`, x.amount, "arrow-up-right", at(x));
     }
     for (const s of data.stockIns || []) {
       const p = s.productId ? byId("products", s.productId) : null;
       const unit = p && p.unit ? " " + p.unit : "";
-      push(`Nhập kho ${s.qty}${unit} ${s.name}`, (s.qty || 0) * (s.cost || 0), "📥", at(s));
+      push(`Nhập kho ${s.qty}${unit} ${s.name}`, (s.qty || 0) * (s.cost || 0), "package-plus", at(s));
     }
     for (const r of data.stockChecks || []) {
       const changed = (r.items || []).filter((it) => (it.diff || 0) !== 0).length;
-      push(`Kiểm kho ${r.code}: ${(r.items || []).length} dòng kiểm, ${changed} dòng đổi số lượng`, r.totalDiff || 0, "📋", at(r));
+      push(`Kiểm kho ${r.code}: ${(r.items || []).length} dòng kiểm, ${changed} dòng đổi số lượng`, r.totalDiff || 0, "clipboard-check", at(r));
     }
     // Bỏ trùng (cùng nội dung + cùng thời điểm), xếp mới nhất trước, giữ tối đa 60.
     const seen = new Set();

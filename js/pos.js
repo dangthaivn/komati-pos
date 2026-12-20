@@ -143,7 +143,7 @@ function renderPosCustomer() {
     input.placeholder = posCustomer.name + (posCustomer.phone ? " — " + posCustomer.phone : "");
   } else {
     picked.hidden = true;
-    input.placeholder = "🔍 Tìm khách hàng (tên, SĐT, địa chỉ)…";
+    input.placeholder = "Tìm khách hàng (tên, SĐT, địa chỉ)…";
   }
 }
 function setPosPayment(p) {
@@ -221,7 +221,7 @@ function renderPOS() {
     const out = !posSellable(p);
     const imgUrl = typeof safeImgUrl === "function" ? safeImgUrl(p.image) : "";
     return `<button class="pos-item${out ? " out" : ""}" data-id="${p.id}" type="button">
-    <span class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</span>
+    <span class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : icon("image", 20, "ico-muted")}</span>
     <span class="pinfo">
       <span class="pname">${esc(p.name)}</span>
       <span class="pcode">Mã: ${esc(p.code)}</span>
@@ -245,7 +245,7 @@ async function refreshPosProducts() {
     // Nút chỉ mờ đi (disabled) + hiện đồng hồ cát + chữ Đang tải.
     btn.style.minWidth = btn.offsetWidth + "px";
     btn.disabled = true;
-    btn.textContent = "⏳ Đang tải…";
+    btn.innerHTML = icon("loader", 15, "ico-spin") + " Đang tải…";
   }
   try {
     // Chỉ tải lại đúng hàng hóa & nhóm hàng thay vì tải lại toàn bộ 10 collection.
@@ -996,7 +996,7 @@ async function saveOrder(printAfter) {
     if (payment === "debt") {
       await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
     }
-    DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
+    DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "shopping-cart");
     // Đơn này chuyển từ Đơn online qua: đánh dấu đơn online "đã xác nhận"
     // (kèm mã đơn POS) — kho đã trừ ở trên nên đơn online coi như đã chốt.
     if (posOnlineOrderId) {
@@ -1012,7 +1012,7 @@ async function saveOrder(printAfter) {
           confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
           ...(oo ? { items: (oo.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })) } : {}),
         });
-        DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "🌐");
+        DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "globe");
         // Cập nhật cache + số báo trên tab ngay: đơn này không còn "chờ xác nhận"
         // nữa nên số báo phải mất luôn, không chờ vòng quét 30 giây. (Trước đây
         // chỉ Firestore đổi trạng thái, cache + số báo giữ nguyên nên số báo
