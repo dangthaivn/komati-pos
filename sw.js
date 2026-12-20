@@ -3,7 +3,7 @@
  * khi mất mạng — để bản mới lên máy trong vòng vài chục giây, không còn bị
  * kẹt ở bản cũ như thời cache-first (bài học từ app chấm công + KOMATI v18).
  * QUAN TRỌNG: tăng số phiên bản CACHE sau MỖI lần deploy. */
-const CACHE = "komati-v194";
+const CACHE = "komati-v195";
 const ASSETS = [
   "./",
   "./index.html",
@@ -14,6 +14,7 @@ const ASSETS = [
   "./icons/icon-512.png",
   "./icons/apple-touch-icon.png",
   "./icons/icon-maskable-512.png",
+  "./js/icons.js",
   "./js/template.js",
   "./js/db.js",
   "./js/auth.js",
