@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v196";
+const APP_VERSION = "v197";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -335,8 +335,26 @@ function openMoreMenu() {
   $("#moreUpdate", card).onclick = (e) => checkAppUpdate(e.currentTarget);
 }
 
+let cornerToastTimer = null;
+function showCornerToast(msg, iconName = "info", kind = "") {
+  const el = $("#cornerToast");
+  if (!el) { notify(msg); return; }
+  el.className = "corner-toast" + (kind ? " " + kind : "");
+  el.innerHTML = `${typeof window.icon === "function" ? icon(iconName, 16) : ""}<span>${esc(msg)}</span>`;
+  el.hidden = false;
+  clearTimeout(cornerToastTimer);
+  cornerToastTimer = setTimeout(() => { el.hidden = true; }, 3800);
+}
+
 // Hỏi thẳng máy chủ (không qua bộ nhớ đệm) xem bản mới nhất là bao nhiêu:
-// nếu có bản mới hơn thì nút cập nhật ở màn hình đăng nhập hiện rõ để bấm là lên.
+// nếu có bản mới hơn thì chuyển nút về trạng thái cập nhật gọn 1 dòng + hiện toast góc phải.
+function markUpdateButtonAvailable(btn, server) {
+  if (!btn) return;
+  btn.dataset.serverVersion = server;
+  btn.dataset.readyUpdate = server;
+  btn.classList.add("is-available");
+  btn.innerHTML = `${icon("download", 14)} Cập nhật ${esc(server)}`;
+}
 async function checkServerVersion() {
   try {
     const res = await fetch("./version.json", { cache: "no-store" });
@@ -345,27 +363,22 @@ async function checkServerVersion() {
     if (!server || server === APP_VERSION) return;
     const btn = $("#loginUpdateBtn");
     if (btn) {
-      btn.textContent = `Có bản mới ${server} — bấm để cập nhật`;
-      btn.classList.remove("btn-outline"); btn.classList.add("btn-primary");
-      btn.dataset.serverVersion = server;
+      markUpdateButtonAvailable(btn, server);
+      showCornerToast(`Đã có phiên bản mới (${server}). Bấm nút để cập nhật.`, "download");
     }
   } catch (e) { /* mất mạng: để nút kiểm tra thủ công */ }
 }
 
-// Cập nhật bản mới — chỉ chạy khi Sếp bấm, không tự động tải lại.
-// Hỏi thẳng máy chủ xem bản mới nhất là bao nhiêu, rồi gỡ service worker cũ
-// và đăng ký lại đúng bản đó (địa chỉ có kèm số phiên bản nên trình duyệt
-// luôn tải mới từ máy chủ, không dùng bản cũ trong bộ nhớ đệm).
+// Cập nhật bản mới — chỉ chạy khi người dùng bấm nút cập nhật.
+// 3 trạng thái chuẩn: Đang kiểm tra... / Đã là bản mới nhất (trả nguyên trạng + toast) / Cập nhật v...
 async function checkAppUpdate(btn) {
-  const origHtml = btn.innerHTML;
-  btn.disabled = true; btn.innerHTML = `${icon("loader", 15, "ico-spin")} Đang kiểm tra bản mới…`;
-  let server = btn.dataset.serverVersion || "";
-  try {
-    const res = await fetch("./version.json", { cache: "no-store" });
-    const data = await res.json();
-    server = String(data.version || "") || server;
-  } catch (e) { /* mất mạng: thử cách cũ bên dưới */ }
-  if (server && server !== APP_VERSION) {
+  const readyVer = btn.dataset.readyUpdate || "";
+  const origHtml = btn.dataset.origHtml || btn.innerHTML;
+  if (!btn.dataset.origHtml && !readyVer) btn.dataset.origHtml = origHtml;
+
+  const applyServerUpdate = async (server) => {
+    btn.disabled = true;
+    btn.innerHTML = `${icon("loader", 14, "ico-spin")} Đang cập nhật...`;
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister()));
@@ -385,13 +398,42 @@ async function checkAppUpdate(btn) {
     const url = new URL(location.href);
     url.searchParams.set("v", Date.now().toString(36));
     location.replace(url.toString());
+  };
+
+  // Nút đã ở trạng thái "Cập nhật v..." -> bấm vào là cập nhật ngay.
+  if (readyVer && readyVer !== APP_VERSION) {
+    await applyServerUpdate(readyVer);
     return;
   }
+
+  // Trạng thái 1: Đang kiểm tra (giữ nguyên kích thước & màu nút nhẹ nhàng).
+  btn.disabled = true;
+  btn.innerHTML = `${icon("loader", 14, "ico-spin")} Đang kiểm tra...`;
+  let server = "";
+  try {
+    const res = await fetch("./version.json", { cache: "no-store" });
+    const data = await res.json();
+    server = String(data.version || "");
+  } catch (e) { /* mất mạng: thử cách cũ bên dưới */ }
+
+  // Trạng thái 3: Phát hiện có phiên bản mới -> đổi nút sang "Cập nhật v..." + hiện toast góc phải.
+  if (server && server !== APP_VERSION) {
+    btn.disabled = false;
+    markUpdateButtonAvailable(btn, server);
+    showCornerToast(`Đã có phiên bản mới (${server}). Bấm nút để cập nhật.`, "download");
+    return;
+  }
+
+  // Trạng thái 2: Đã là bản mới nhất -> trả nút về nguyên trạng + toast góc dưới bên phải.
   if (server === APP_VERSION) {
-    btn.innerHTML = `${icon("check", 15, "ico-green")} Đang là bản mới nhất`;
-    setTimeout(() => { btn.disabled = false; btn.innerHTML = origHtml; }, 2000);
+    btn.disabled = false;
+    btn.classList.remove("is-available");
+    delete btn.dataset.readyUpdate;
+    btn.innerHTML = btn.dataset.origHtml || origHtml;
+    showCornerToast(`Đã là phiên bản mới nhất (${APP_VERSION})`, "check-circle", "ok");
     return;
   }
+
   // Không hỏi được máy chủ: thử cập nhật service worker theo cách thường.
   try {
     const reg = await navigator.serviceWorker.getRegistration();
@@ -403,8 +445,10 @@ async function checkAppUpdate(btn) {
         nw.addEventListener("statechange", () => { if (nw.state === "activated") { clearTimeout(t); resolve(); } });
       });
     }
-  } catch (e) { /* bỏ qua, vẫn tải lại trang */ }
-  location.reload();
+  } catch (e) { /* bỏ qua */ }
+  btn.disabled = false;
+  btn.innerHTML = btn.dataset.origHtml || origHtml;
+  showCornerToast("Không kiểm tra được máy chủ. Kiểm tra mạng rồi thử lại.", "alert-circle");
 }
 
 /* ---------- Khoảng thời gian ---------- */
