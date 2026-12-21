@@ -17,13 +17,15 @@
   --radius: 12px;
 }
 * { box-sizing: border-box; }
-button, input, select, textarea { font-family: inherit; }
+button, input, select, textarea, table { font-family: inherit; }
 body {
   margin: 0;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 /* Chặn trang tràn ngang trên điện thoại (nội dung rộng hơn màn hình làm app
    mở lên bị mất 2 bên, phải vuốt nhỏ lại mới vừa). overflow-x: clip giữ
@@ -46,8 +48,13 @@ html, body { overflow-x: hidden; overflow-x: clip; }
 [hidden] { display: none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 .error { color: var(--red); font-size: 13px; }
-h2 { font-size: 22px; margin: 0; }
-h3 { font-size: 16px; margin: 0; }
+h2 { font-size: 22px; margin: 0; line-height: 1.3; letter-spacing: -0.015em; }
+h3 { font-size: 16px; margin: 0; line-height: 1.35; }
+/* Bật số thẳng cột (tabular-nums) đồng bộ cho toàn bộ vùng tiền, số lượng, mã đơn, thống kê. */
+.num, .amt, .pprice, .debt, .stat-card b, .stat-value, .online-total b,
+.pos-summary b, .pos-summary input, .pos-line .num, .mini-input, #posOrderCode, .pager-info {
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------- Hệ thống icon Lucide SVG (chuẩn KOMATI) ---------- */
 .ico-svg { display: inline-block; vertical-align: -0.18em; flex-shrink: 0; }
@@ -92,12 +99,12 @@ h3 { font-size: 16px; margin: 0; }
 .login-card { background: rgba(255, 255, 255, .96); border: 1px solid #e2e8f0; border-radius: 24px; padding: 30px; width: 100%; max-width: 430px; box-shadow: 0 10px 30px rgba(15, 23, 42, .08); text-align: center; }
 .login-logo { width: 84px; height: 84px; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; }
 .login-logo img { width: 100%; height: 100%; display: block; object-fit: contain; border-radius: 20px; }
-.login-card h1 { margin: 0 0 8px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: #17211f; }
-.login-sub { color: #64748b; margin: -2px 0 18px; font-size: 14px; text-align: center; }
+.login-card h1 { margin: 0 0 8px; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; color: #17211f; }
+.login-sub { color: #64748b; margin: -2px 0 18px; font-size: 14px; line-height: 1.45; text-align: center; }
 .login-card form { text-align: left; }
-.login-card label { display: block; margin: 14px 0; font-size: 14.5px; font-weight: 700; color: #17211f; }
+.login-card label { display: block; margin: 14px 0; font-size: 14.5px; font-weight: 700; line-height: 1.4; color: #17211f; }
 .login-card input[type=text], .login-card input[type=password] {
-  width: 100%; padding: 12px 13px; margin-top: 7px; border: 1px solid #cfd8e3; border-radius: 12px; font-size: 15px; background: #f8fafc; color: #17211f; outline: none; transition: border-color .15s, box-shadow .15s, background-color .15s;
+  width: 100%; padding: 12px 13px; margin-top: 7px; border: 1px solid #cfd8e3; border-radius: 12px; font-size: 15px; line-height: 1.4; background: #f8fafc; color: #17211f; outline: none; transition: border-color .15s, box-shadow .15s, background-color .15s;
 }
 .login-card input[type=text]:focus, .login-card input[type=password]:focus {
   background: #fff; border-color: #0052d1; box-shadow: 0 0 0 3px rgba(0, 82, 209, .14);
@@ -115,10 +122,10 @@ h3 { font-size: 16px; margin: 0; }
   .login-screen { padding: 14px; }
   .login-card { padding: 24px 20px; }
 }
-.card label { display: block; margin: 12px 0; font-size: 14px; font-weight: 500; }
+.card label { display: block; margin: 12px 0; font-size: 14px; font-weight: 500; line-height: 1.4; }
 .card input[type=text], .card input[type=number], .card input[type=date], .card input[type=tel], .card select, .card textarea,
 .modal-card input[type=text], .modal-card input[type=number], .modal-card input[type=date], .modal-card input[type=tel], .modal-card input[type=password], .modal-card select, .modal-card textarea {
-  width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
+  width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; line-height: 1.4; background: #fff;
 }
 /* Ô ngày (type=date) trên iOS Safari tự cao gần gấp đôi ô text dù cùng
    padding và cỡ chữ — v70 chỉ đặt height thì chưa đủ vì iOS có thể bỏ
@@ -155,11 +162,11 @@ button { cursor: pointer; user-select: none; }
 /* ---------- Topbar ---------- */
 .topbar { background: var(--blue); color: #fff; position: sticky; top: 0; z-index: 20; }
 .topbar-inner { max-width: 1720px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 0 16px; height: 56px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; letter-spacing: 1px; cursor: pointer; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17.5px; letter-spacing: 0.2px; cursor: pointer; white-space: nowrap; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; display: block; object-fit: contain; flex: none; box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); }
 .topnav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .topnav::-webkit-scrollbar { display: none; }
-.nav-tab { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.nav-tab { display: inline-flex; align-items: center; gap: 6px; background: transparent; border: none; color: rgba(255,255,255,.88); font-size: 14px; font-weight: 600; letter-spacing: -0.01em; padding: 8px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
 .nav-tab:hover { background: rgba(255,255,255,.15); color: #fff; }
 .nav-tab.active { background: rgba(0,0,0,.25); color: #fff; cursor: default; }
 .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
@@ -435,7 +442,7 @@ body.modal-open { overflow: hidden; }
 .pos-cust-picked { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
 .pos-cust-picked .debt { color: var(--red); font-weight: 700; margin-left: 6px; }
 .pay-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
-.pay-box { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #334155; }
+.pay-box { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 12.5px; font-weight: 700; letter-spacing: -0.01em; color: #334155; }
 .pay-box.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
 .pos-summary .mini-input { width: 140px; min-width: 0; text-align: right; }
 .inline-ctl { display: inline-flex; gap: 6px; align-items: center; }
@@ -484,7 +491,7 @@ select.mini-input { width: auto; }
 /* ---------- Bottom nav (mobile) ---------- */
 .bottomnav { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); z-index: 30; padding-bottom: env(safe-area-inset-bottom); }
 .bn-tab { flex: 1; background: none; border: none; padding: 8px 0 6px; font-size: 18px; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .15s ease, color .15s ease; position: relative; }
-.bn-tab span { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.bn-tab span { font-size: 10.5px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; white-space: nowrap; }
 /* Số đơn online chờ xác nhận trên tab Đơn online ở thanh dưới (v130-dev). */
 .bn-badge { position: absolute; top: 2px; left: calc(50% + 4px); padding: 1px 6px; font-size: 11px; }
 /* Nút đang mở to lên một chút để biết đang ở tab nào. */
@@ -847,7 +854,7 @@ select.mini-input { width: auto; }
 .online-table col.col-product { width: 300px; }
 .online-table col.col-ordered { width: 110px; }
 .online-table th, .online-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
-.online-table th.num, .online-table td.num { text-align: right; }
+.online-table th.num, .online-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* Hàng phí ship ở tfoot: kẻ trên phân cách với tbody, không border-bottom thừa. */
 .online-table tfoot td { border-top: 2px solid var(--line); border-bottom: none; }
 /* Ô cân/phí ship phải HẸP như ảnh mẫu. Dùng tiền tố .online-card input để

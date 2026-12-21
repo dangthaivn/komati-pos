@@ -3,7 +3,8 @@
  * khi mất mạng — để bản mới lên máy trong vòng vài chục giây, không còn bị
  * kẹt ở bản cũ như thời cache-first (bài học từ app chấm công + KOMATI v18).
  * QUAN TRỌNG: tăng số phiên bản CACHE sau MỖI lần deploy. */
-const CACHE = "komati-v195";
+const CACHE = "komati-v196";
+const FONT_CACHE = "komati-fonts-v1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -31,13 +32,27 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
-  // Không cache dữ liệu Firebase / Google Fonts / version.json — luôn lấy mới.
+  // Google Fonts: ưu tiên mạng khi online để luôn nhận font mới (Be Vietnam Pro),
+  // lưu bản đệm vào FONT_CACHE để hiển thị mượt khi mất mạng.
+  if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        if (res && (res.ok || res.type === "opaque")) {
+          const copy = res.clone();
+          caches.open(FONT_CACHE).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  // Không cache dữ liệu Firebase / version.json — luôn lấy mới từ mạng.
   if (url.hostname.includes("firestore.googleapis.com") || url.hostname.includes("firebaseio.com") || url.hostname.includes("googleapis.com") || url.hostname.includes("gstatic.com") || url.pathname.endsWith("/version.json")) {
     e.respondWith(fetch(e.request));
     return;
