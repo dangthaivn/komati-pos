@@ -1,10 +1,7 @@
-// Farm Plus Shop — trang bán hàng cho khách (bản thử v1, CHỈ chạy trên dev).
-// Giao diện mới (v91-dev): logo Farm Plus, slogan lớn, tìm kiếm + sắp xếp
-// giá, hàng theo từng nhóm (mỗi nhóm 8 món mới nhất còn hàng), nút Zalo nổi,
-// đánh giá khách hàng, footer "Farm Plus có mặt từ năm 2018".
-// Đọc kho sản phẩm công khai qua Firebase (publicProducts + categories + shopSettings).
-// categories; khách chỉ được TẠO đơn trong onlineOrders, không đọc/sửa/xóa).
-// Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app dev mới trừ kho.
+// Farm Plus Shop — trang bán hàng cho khách (bản chính, giao diện Mobile-First).
+// Đọc dữ liệu công khai từ publicProducts + categories qua Firebase;
+// khách chỉ được tạo đơn trong onlineOrders, không đọc/sửa/xóa.
+// Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app KOMATI Pos mới trừ kho.
 (function () {
   "use strict";
   // ---------- Tiện ích (dùng lại logic của app) ----------
@@ -57,12 +54,34 @@
     });
     return arr;
   };
+  // Bộ icon Lucide SVG nội bộ (100% offline, đồng bộ chuẩn hệ sinh thái KOMATI).
+  const SHOP_ICONS = {
+    "plus": '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    "minus": '<path d="M5 12h14"/>',
+    "x": '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    "trash-2": '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>',
+    "image": '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    "alert-triangle": '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    "shopping-cart": '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    "search": '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    "chevron-down": '<path d="m6 9 6 6 6-6"/>',
+  };
+  const sIcon = (name, size = 16, cls = "") => {
+    const body = SHOP_ICONS[name] || "";
+    return `<svg class="s-ico${cls ? " " + cls : ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  };
   let toastTimer = null;
+  function hideToast() {
+    clearTimeout(toastTimer);
+    const t = $("#shopToast");
+    if (t) t.style.display = "none";
+  }
   function toast(msg) {
     const t = $("#shopToast");
+    if (!t) return;
     t.textContent = msg; t.style.display = "block";
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.style.display = "none"; }, 2500);
+    toastTimer = setTimeout(() => { t.style.display = "none"; }, 2200);
   }
 
   // ---------- Trạng thái ----------
@@ -92,7 +111,7 @@
   let db = null;
   function initFirebase() {
     if (typeof firebase === "undefined" || !window.KOMATI_FIREBASE_CONFIG) {
-      $("#shopStatus").innerHTML = '<div class="big">⚠️</div>Không tải được kết nối cửa hàng. Kiểm tra mạng rồi tải lại trang.';
+      $("#shopStatus").innerHTML = `<div class="big">${sIcon("alert-triangle", 34)}</div>Không tải được kết nối cửa hàng. Kiểm tra mạng rồi tải lại trang.`;
       return false;
     }
     if (!firebase.apps.length) firebase.initializeApp(KOMATI_FIREBASE_CONFIG);
@@ -174,7 +193,7 @@
       $("#shopStatus").hidden = true;
     } catch (e) {
       console.error("Tải hàng hóa thất bại:", e);
-      $("#shopStatus").innerHTML = '<div class="big">⚠️</div>Không tải được hàng hóa (quyền xem hàng chưa mở hoặc mất mạng). Thử tải lại trang.';
+      $("#shopStatus").innerHTML = `<div class="big">${sIcon("alert-triangle", 34)}</div>Không tải được hàng hóa (quyền xem hàng chưa mở hoặc mất mạng). Thử tải lại trang.`;
     }
   }
 
@@ -190,26 +209,68 @@
       (!activeCat || p.categoryId === activeCat) &&
       matchKeywords([p.name, p.code, catName(p.categoryId)], query));
   }
+  // Vùng nút hành động ở đáy thẻ sản phẩm: hiện "+ Thêm" gọn 1 dòng hoặc bộ đếm "− SL +" khi đã có trong giỏ.
+  function cardActionHTML(p) {
+    const q = cartQty(p.id);
+    if (q > 0) {
+      return `<div class="card-qty" data-qty-wrap="${esc(p.id)}">
+        <button type="button" data-cdec="${esc(p.id)}" aria-label="Giảm số lượng">${sIcon("minus", 15)}</button>
+        <span>${fmtQty(q)} ${esc(p.unit)}</span>
+        <button type="button" data-cinc="${esc(p.id)}" aria-label="Tăng số lượng">${sIcon("plus", 15)}</button>
+      </div>`;
+    }
+    return `<button class="add" type="button" data-add="${esc(p.id)}">${sIcon("plus", 15)} Thêm</button>`;
+  }
   function cardHTML(p) {
     const imgUrl = safeImgUrl(p.image);
-    return `<div class="card" data-id="${esc(p.id)}">
-      <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(p.name)}" loading="lazy">` : "🖼️"}</div>
+    const inCart = cartQty(p.id) > 0;
+    return `<div class="card${inCart ? " in-cart" : ""}" data-id="${esc(p.id)}">
+      <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="${esc(p.name)}" loading="lazy" decoding="async">` : sIcon("image", 34)}</div>
       <div class="body">
         <div class="name">${esc(p.name)}</div>
-        <div class="price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
-        <button class="add" type="button" data-add="${esc(p.id)}">+ Thêm vào giỏ</button>
+        <div class="price"><span class="price-val">${fmtMoney(p.price)}đ</span><span class="price-unit">/ ${esc(p.unit)}</span></div>
+        <div class="card-act" data-act-for="${esc(p.id)}">${cardActionHTML(p)}</div>
       </div>
     </div>`;
   }
+  function bindCardAction(wrapEl) {
+    wrapEl.querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      addToCart(b.dataset.add, 1);
+    }));
+    wrapEl.querySelectorAll("[data-cdec]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const id = b.dataset.cdec;
+      const p = prodById(id);
+      if (!p) return;
+      setCartQty(id, cartQty(id) - qtyStep(p.unit));
+    }));
+    wrapEl.querySelectorAll("[data-cinc]").forEach((b) => (b.onclick = (e) => {
+      e.stopPropagation();
+      const id = b.dataset.cinc;
+      const p = prodById(id);
+      if (!p) return;
+      addToCart(id, qtyStep(p.unit));
+    }));
+  }
+  function syncCardActions(onlyId) {
+    const sel = onlyId ? `[data-act-for="${onlyId}"]` : "[data-act-for]";
+    document.querySelectorAll(sel).forEach((el) => {
+      const id = el.getAttribute("data-act-for");
+      const p = prodById(id);
+      if (!p) return;
+      el.innerHTML = cardActionHTML(p);
+      bindCardAction(el);
+      const card = el.closest(".card");
+      if (card) card.classList.toggle("in-cart", cartQty(id) > 0);
+    });
+  }
   function bindCards(root) {
     root.querySelectorAll(".card").forEach((c) => (c.onclick = (e) => {
-      if (e.target.closest("[data-add]")) return; // nút Thêm xử lý riêng
+      if (e.target.closest("[data-add], [data-cdec], [data-cinc]")) return;
       openDetail(c.dataset.id);
     }));
-    root.querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => {
-      e.stopPropagation();
-      addToCart(b.dataset.add, 1); // Bấm "+ Thêm vào giỏ" là thêm 1 (cả Kg lẫn hàng đếm) — v110
-    }));
+    bindCardAction(root);
   }
   function renderGroups() {
     const wrap = $("#shopGroups");
@@ -218,7 +279,7 @@
     if (!products.length) {
       wrap.innerHTML = "";
       st.hidden = false;
-      st.innerHTML = '<div class="big">🛒</div>Cửa hàng hiện chưa có món nào còn hàng.';
+      st.innerHTML = `<div class="big">${sIcon("shopping-cart", 34)}</div>Cửa hàng hiện chưa có món nào còn hàng.`;
       return;
     }
     // Đang tìm kiếm: gom tất cả kết quả vào 1 mục (không chia nhóm nữa).
@@ -227,12 +288,12 @@
       if (!list.length) {
         wrap.innerHTML = "";
         st.hidden = false;
-        st.innerHTML = '<div class="big">🔍</div>Không tìm thấy món nào khớp. Thử từ khác hoặc chọn nhóm hàng khác.';
+        st.innerHTML = `<div class="big">${sIcon("search", 34)}</div>Không tìm thấy món nào khớp. Thử từ khác hoặc chọn nhóm hàng khác.`;
         return;
       }
       const sorted = sortProducts(list, sortMode);
       wrap.innerHTML = `<section class="group-sec">
-        <div class="group-head"><p class="eyebrow">Tìm kiếm</p><h2>Kết quả tìm kiếm</h2><div class="gcount">${sorted.length} món</div></div>
+        <div class="group-head"><div><p class="eyebrow">Tìm kiếm</p><h2>Kết quả tìm kiếm</h2></div><div class="gcount">${sorted.length} món</div></div>
         <div class="shop-grid">${sorted.map(cardHTML).join("")}</div>
       </section>`;
       bindCards(wrap);
@@ -252,7 +313,7 @@
       html += `<section class="group-sec" data-group="${esc(c.id)}">
         <div class="group-head"><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
         <div class="shop-grid">${page.map(cardHTML).join("")}</div>
-        ${items.length > GROUP_LIMIT && !expanded ? `<div class="more-wrap"><button class="more-btn" type="button" data-more="${esc(c.id)}">Xem thêm ${items.length - GROUP_LIMIT} món ↓</button></div>` : ""}
+        ${items.length > GROUP_LIMIT && !expanded ? `<div class="more-wrap"><button class="more-btn" type="button" data-more="${esc(c.id)}">Xem thêm ${items.length - GROUP_LIMIT} món ${sIcon("chevron-down", 16)}</button></div>` : ""}
       </section>`;
     }
     // Nhóm hàng chưa phân loại (không có categoryId) vẫn hiện nếu có.
@@ -268,7 +329,7 @@
     if (!shown) {
       wrap.innerHTML = "";
       st.hidden = false;
-      st.innerHTML = '<div class="big">🛒</div>Nhóm này hiện chưa có món nào còn hàng.';
+      st.innerHTML = `<div class="big">${sIcon("shopping-cart", 34)}</div>Nhóm này hiện chưa có món nào còn hàng.`;
       return;
     }
     wrap.innerHTML = html;
@@ -283,28 +344,48 @@
   function openDetail(id) {
     const p = prodById(id);
     if (!p) return;
+    hideToast();
     detailId = id;
-    detailQty = 1;
     const step = qtyStep(p.unit);
+    const isKg = step < 1;
+    const maxStock = Math.max(step, Number(p.stock) || 1);
+    detailQty = Math.min(1, maxStock);
     const imgUrl = safeImgUrl(p.image);
+    const presetsHTML = isKg
+      ? `<div class="qty-presets" id="dPresets">${[0.5, 1, 2].map((v) =>
+          `<button type="button" class="qty-preset${detailQty === v ? " on" : ""}" data-preset="${v}">${fmtQty(v)} ${esc(p.unit)}</button>`
+        ).join("")}</div>`
+      : "";
     $("#detailSheet").innerHTML = `
-      <button class="close-x" type="button" data-close="detailModal">✕</button>
-      ${imgUrl ? `<img class="detail-img" src="${esc(imgUrl)}" alt="${esc(p.name)}">` : `<div class="detail-img-ph">🖼️</div>`}
+      <button class="close-x close-x-float" type="button" data-close="detailModal" aria-label="Đóng chi tiết">${sIcon("x", 18)}</button>
+      ${imgUrl ? `<img class="detail-img" src="${esc(imgUrl)}" alt="${esc(p.name)}" decoding="async">` : `<div class="detail-img-ph">${sIcon("image", 48)}</div>`}
       <h2 style="margin-top:12px">${esc(p.name)}</h2>
       <div class="muted">${esc(p.code)} · ${esc(catName(p.categoryId))}</div>
-      <div class="detail-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
+      <div class="detail-price">${fmtMoney(p.price)}đ <small>/ ${esc(p.unit)}</small></div>
       <div class="muted">${cartQty(p.id) ? "Đã có " + fmtQty(cartQty(p.id)) + " " + esc(p.unit) + " trong giỏ" : "Chưa có trong giỏ"}</div>
+      ${presetsHTML}
       <div class="qty-row">
-        <button class="step" type="button" id="dMinus">−</button>
+        <button class="step" type="button" id="dMinus" aria-label="Giảm">${sIcon("minus", 18)}</button>
         <span class="qv" id="dQty">${fmtQty(detailQty)} ${esc(p.unit)}</span>
-        <button class="step" type="button" id="dPlus">+</button>
+        <button class="step" type="button" id="dPlus" aria-label="Tăng">${sIcon("plus", 18)}</button>
       </div>
-      <button class="btn btn-primary" type="button" id="dAdd">Thêm vào giỏ</button>`;
+      <button class="btn btn-primary" type="button" id="dAdd">Thêm vào giỏ · ${fmtMoney(p.price * detailQty)}đ</button>`;
     $("#detailModal").hidden = false;
     syncBodyLock();
-    const upd = () => { $("#dQty").textContent = `${fmtQty(detailQty)} ${p.unit || ""}`; };
+    const upd = () => {
+      $("#dQty").textContent = `${fmtQty(detailQty)} ${p.unit || ""}`;
+      const dAdd = $("#dAdd");
+      if (dAdd) dAdd.textContent = `Thêm vào giỏ · ${fmtMoney(p.price * detailQty)}đ`;
+      $("#detailSheet").querySelectorAll("[data-preset]").forEach((b) => {
+        b.classList.toggle("on", Number(b.dataset.preset) === detailQty);
+      });
+    };
+    $("#detailSheet").querySelectorAll("[data-preset]").forEach((b) => (b.onclick = () => {
+      detailQty = roundQty(Math.min(maxStock, Math.max(step, Number(b.dataset.preset) || 1)));
+      upd();
+    }));
     $("#dMinus").onclick = () => { detailQty = roundQty(Math.max(step, detailQty - step)); upd(); };
-    $("#dPlus").onclick = () => { detailQty = roundQty(Math.min(Number(p.stock) || 0, detailQty + step)); upd(); };
+    $("#dPlus").onclick = () => { detailQty = roundQty(Math.min(maxStock, detailQty + step)); upd(); };
     $("#dAdd").onclick = () => { addToCart(p.id, detailQty); closeModal("detailModal"); };
   }
 
@@ -320,13 +401,13 @@
     if (line) line.qty = next; else cart.push({ productId: id, qty: next });
     saveCart();
     renderCartBtn();
-    if (cur + qty > max) toast(`Chỉ còn ${fmtQty(max)} ${p.unit || ""} ${p.name} — đã thêm hết số còn lại vào giỏ.`);
-    else toast(`Đã thêm ${fmtQty(next - cur)} ${p.unit || ""} ${p.name} vào giỏ.`);
+    syncCardActions(id);
+    if (cur + qty > max) toast(`Chỉ còn ${fmtQty(max)} ${p.unit || ""} — đã thêm tối đa.`);
+    else toast(`Đã thêm ${fmtQty(next - cur)} ${p.unit || ""} ${p.name}`);
   }
   function setCartQty(id, qty) {
     const p = prodById(id);
     if (!p) return;
-    const step = qtyStep(p.unit);
     const max = Number(p.stock) || 0;
     const q = roundQty(Math.max(0, Math.min(max, qty)));
     const line = cart.find((x) => x.productId === id);
@@ -335,48 +416,73 @@
     else line.qty = q;
     saveCart();
     renderCartBtn();
-    renderCartLines();
+    syncCardActions(id);
+    if (!$("#cartModal").hidden) renderCartLines();
   }
   function renderCartBtn() {
     const n = cartCount();
+    const total = cartTotal();
+    const itemsCount = cart.length;
     $("#cartBadge").textContent = fmtQty(n);
     $("#cartBtn").disabled = n <= 0;
+    document.body.classList.toggle("has-cart", itemsCount > 0);
+    const bar = $("#floatingCartBar");
+    const meta = $("#fbarMeta");
+    const anyModal = [...document.querySelectorAll(".shop-modal")].some((m) => !m.hidden);
+    if (bar && meta) {
+      meta.textContent = `${itemsCount} món · ${fmtMoney(total)}đ`;
+      bar.hidden = itemsCount <= 0 || anyModal;
+    }
+  }
+  function updateSubmitButtonLabel() {
+    const btn = $("#coSubmit");
+    if (!btn) return;
+    const total = cartTotal();
+    btn.textContent = cart.length ? `Đặt đơn · ${fmtMoney(total)}đ` : "Đặt đơn";
   }
   function renderCartLines() {
     const el = $("#cartLines");
     if (!cart.length) {
-      el.innerHTML = '<p class="muted" style="text-align:center;padding:18px 0">Giỏ đang trống. Chọn món rồi bấm “Thêm vào giỏ” nhé.</p>';
+      el.innerHTML = '<p class="muted" style="text-align:center;padding:18px 0">Giỏ đang trống. Chọn món rồi bấm “+ Thêm” nhé.</p>';
       $("#cartSum").textContent = "0đ";
       $("#coSubmit").disabled = true;
+      updateSubmitButtonLabel();
       return;
     }
     $("#coSubmit").disabled = false;
     el.innerHTML = cart.map((l) => {
       const p = prodById(l.productId);
       if (!p) return "";
-      const step = qtyStep(p.unit);
       const imgUrl = safeImgUrl(p.image);
       return `<div class="cart-line">
-        <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</div>
+        <div class="thumb">${imgUrl ? `<img src="${esc(imgUrl)}" alt="" loading="lazy" decoding="async">` : sIcon("image", 22)}</div>
         <div class="info">
           <div class="nm">${esc(p.name)}</div>
           <div class="pr">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
         </div>
         <div class="step">
-          <button type="button" data-dec="${esc(p.id)}">−</button>
+          <button type="button" data-dec="${esc(p.id)}" aria-label="Giảm">${sIcon("minus", 15)}</button>
           <span class="qv">${fmtQty(l.qty)} ${esc(p.unit)}</span>
-          <button type="button" data-inc="${esc(p.id)}">+</button>
+          <button type="button" data-inc="${esc(p.id)}" aria-label="Tăng">${sIcon("plus", 15)}</button>
         </div>
-        <button type="button" class="cart-rm" data-rm="${esc(p.id)}" title="Xóa khỏi giỏ">✕</button>
+        <button type="button" class="cart-rm" data-rm="${esc(p.id)}" title="Xóa khỏi giỏ" aria-label="Xóa khỏi giỏ">${sIcon("trash-2", 16)}</button>
       </div>`;
     }).join("");
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.dec, cartQty(b.dataset.dec) - qtyStep(prodById(b.dataset.dec).unit))));
     el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.inc, cartQty(b.dataset.inc) + qtyStep(prodById(b.dataset.inc).unit))));
     el.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => setCartQty(b.dataset.rm, 0)));
     $("#cartSum").textContent = fmtMoney(cartTotal()) + "đ";
+    updateSubmitButtonLabel();
+  }
+  function syncDeliveryAddressField() {
+    const delivery = (document.querySelector('input[name="delivery"]:checked') || {}).value || "pickup";
+    const field = $("#coAddressField");
+    if (field) field.hidden = delivery !== "delivery";
   }
   function openCart() {
+    hideToast();
     renderCartLines();
+    syncDeliveryAddressField();
     $("#cartModal").hidden = false;
     syncBodyLock();
   }
@@ -389,21 +495,30 @@
   function syncBodyLock() {
     const anyOpen = [...document.querySelectorAll(".shop-modal")].some((m) => !m.hidden);
     document.body.classList.toggle("modal-open", anyOpen);
+    const bar = $("#floatingCartBar");
+    if (bar) bar.hidden = cart.length <= 0 || anyOpen;
   }
   function closeModal(id) { $("#" + id).hidden = true; syncBodyLock(); }
-  // Đóng modal: dùng ủy quyền (delegation) vì nút ✕ của chi tiết món được
+  // Đóng modal: dùng ủy quyền (delegation) vì nút đóng của chi tiết món được
   // tạo động trong openDetail — gắn trực tiếp lúc tải trang sẽ không bắt được nó.
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-close]");
     if (b) closeModal(b.dataset.close);
   });
   document.querySelectorAll(".shop-modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) { m.hidden = true; syncBodyLock(); } }));
-  // Chọn phương thức nhận hàng / thanh toán (kiểu pill).
+  // Chọn phương thức nhận hàng / thanh toán (kiểu pill); tự ẩn/hiện ô địa chỉ theo hình thức nhận hàng.
   document.querySelectorAll(".radio-pill").forEach((pill) => (pill.onclick = () => {
     const group = pill.parentElement;
     group.querySelectorAll(".radio-pill").forEach((x) => x.classList.remove("on"));
     pill.classList.add("on");
     pill.querySelector("input").checked = true;
+    if (pill.dataset.del) {
+      syncDeliveryAddressField();
+      if (pill.dataset.del === "delivery") {
+        const addr = $("#coAddress");
+        if (addr && !addr.value.trim()) setTimeout(() => addr.focus(), 40);
+      }
+    }
   }));
   function genOrderCode() {
     const d = new Date();
@@ -467,6 +582,7 @@
       cart = [];
       saveCart();
       renderCartBtn();
+      syncCardActions();
       renderCartLines();
       closeModal("cartModal");
       $("#successCode").textContent = code;
@@ -478,7 +594,7 @@
       err.textContent = "Gửi đơn chưa được (" + (e && e.message ? e.message : "lỗi mạng") + "). Kiểm tra mạng rồi thử lại.";
     } finally {
       btn.disabled = false;
-      btn.textContent = "Đặt đơn";
+      updateSubmitButtonLabel();
     }
   }
 
@@ -486,6 +602,9 @@
   $("#shopSearch").addEventListener("input", (e) => { query = e.target.value; renderGroups(); });
   $("#shopSort").addEventListener("change", (e) => { sortMode = e.target.value; renderGroups(); });
   $("#cartBtn").onclick = openCart;
+  const fbar = $("#floatingCartBar");
+  if (fbar) fbar.onclick = openCart;
   $("#coSubmit").onclick = submitOrder;
+  syncDeliveryAddressField();
   if (initFirebase()) { loadShopSettings(); loadShop(); }
 })();
