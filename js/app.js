@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v197";
+const APP_VERSION = "v198";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -295,13 +295,14 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", damageReceipts: "products", stockIns: "products", stockChecks: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
+  const activeTab = (name === "damageReceipts" || name === "stockIns" || name === "stockChecks") ? "products" : name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
-  $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === activeTab));
+  $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === activeTab));
+  ({ dashboard: renderDashboard, products: renderProducts, damageReceipts: () => window.renderDamageReceipts && window.renderDamageReceipts(), stockIns: () => window.renderStockIns && window.renderStockIns(), stockChecks: () => window.renderStockChecks && window.renderStockChecks(), orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -1791,7 +1792,7 @@ function openStockInVoucher(restore) {
   }
   searchEl.focus();
 }
-$("#stockInVoucherBtn").addEventListener("click", () => openStockInVoucher());
+$("#stockInVoucherBtn").addEventListener("click", () => showView("stockIns"));
 
 /* ---------- Import / Xuất file hàng hóa ---------- */
 function downloadBlob(blob, filename) {
@@ -5160,7 +5161,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(k) ? "checked" : ""}></td>
       <td><span class="pname">${esc(p.name)}</span><br><span class="psub">${esc(p.code)} · ${esc(p.unit)}</span></td>
       <td class="num" data-sys="${DB.roundQty(p.stock)}">${DB.roundQty(p.stock)} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${val}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${val}"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="">Hết hàng</button></td>
     </tr>`;
@@ -5173,7 +5174,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="${l.id}" ${scSel.has(k) ? "checked" : ""}></td>
       <td>↳ <b>${esc(l.code)}</b><br><span class="psub">HSD: ${l.expiryDate ? dLabel(l.expiryDate) : "không có"}</span></td>
       <td class="num" data-sys="${l.qty}">${l.qty} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${val}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${val}"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="${l.id}">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="${l.id}">Hết hàng</button></td>
     </tr>`;
@@ -5328,4 +5329,6 @@ function openStockCheck() {
     }
   };
 }
-$("#stockCheckBtn").addEventListener("click", openStockCheck);
+$("#stockCheckBtn").addEventListener("click", () => showView("stockChecks"));
+const _dmBtn = $("#damageReceiptBtn");
+if (_dmBtn) _dmBtn.addEventListener("click", () => showView("damageReceipts"));
