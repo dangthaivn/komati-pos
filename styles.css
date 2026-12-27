@@ -2162,3 +2162,135 @@ select.mini-input { width: auto; }
   }
   .card .si-lot-qty { width: 88px; }
 }
+
+/* ==========================================================================
+   TINH CHỈNH DESKTOP v200 (Nhập hàng, Kiểm kho, Xuất hủy — giữ nguyên Mobile <= 720px)
+   ========================================================================== */
+
+/* 1. Thanh công cụ danh sách Desktop >= 1280px: chia đều 50/50 Tìm kiếm & Tóm tắt */
+@media (min-width: 1280px) {
+  .dm-unified-bar {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .dm-unified-bar .dm-search-action-row {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .dm-unified-bar .dm-summary-bar {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .dm-unified-bar .dm-filter-selects {
+    flex: 0 0 auto;
+  }
+}
+
+/* 2. Kiểm kho — thu gọn ô Thực tế, dóng thẳng cột, giữ dòng Lô/HSD 1 hàng ngang */
+.sc-col-act { width: 158px; text-align: right; }
+.sc-act-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+#view-stockChecks .card .sc-act-input {
+  width: 78px;
+  min-width: 78px;
+  max-width: 84px;
+  height: 34px;
+  padding: 0 8px;
+  text-align: right;
+  margin-top: 0;
+  box-sizing: border-box;
+}
+.sc-lot-act-label {
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#view-stockChecks .card .sc-lot-act-input {
+  width: 78px;
+  min-width: 78px;
+  max-width: 84px;
+  height: 31px;
+  padding: 0 7px;
+  text-align: right;
+  margin-top: 0;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+@media (min-width: 721px) {
+  .sc-lot-line {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .sc-lot-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sc-lot-ctrl {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+}
+
+/* 3. Xuất hủy — thu gọn ô SL hủy, dóng thẳng cột, thẻ Lô/HSD đúng 1 hàng ngang */
+#view-damageReceipts .dm-col-qty { width: 98px; text-align: right; }
+#view-damageReceipts .card .dm-qty-input {
+  width: 78px;
+  min-width: 76px;
+  max-width: 84px;
+  height: 34px;
+  padding: 0 8px;
+  text-align: right;
+  margin-top: 0;
+  box-sizing: border-box;
+}
+#view-damageReceipts .dm-lot-chip {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 8px;
+  padding: 4px 10px;
+}
+#view-damageReceipts .dm-lot-info,
+#view-damageReceipts .dm-lot-sl {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#view-damageReceipts .card .dm-lot-chip-qty {
+  width: 68px;
+  min-width: 68px;
+  max-width: 74px;
+  height: 30px;
+  padding: 0 7px;
+  text-align: right;
+  margin-top: 0;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+@media (max-width: 720px) {
+  #view-damageReceipts .dm-lot-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #view-damageReceipts .card .dm-lot-picker {
+    width: 100%;
+    max-width: none;
+  }
+  #view-damageReceipts .dm-lot-chips {
+    width: 100%;
+  }
+  #view-damageReceipts .dm-lot-chip {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
