@@ -281,10 +281,9 @@
     const summaryEl = $("#siSummaryBar");
     if (summaryEl) {
       summaryEl.innerHTML = `
-        <span class="dm-summary-item"><span class="muted">Số phiếu đã nhập:</span> <b>${completed.length}</b></span>
-        <span class="dm-summary-item"><span class="muted">Tổng số lượng:</span> <b>${totalQty.toLocaleString("vi-VN")}</b></span>
-        <span class="dm-summary-item is-brand"><span class="muted">Tổng tiền nhập:</span> <b>${fmt(totalVal)}đ</b></span>
-        <span class="muted" style="margin-left:auto;font-size:12.5px">Hiển thị ${filtered.length} phiếu</span>
+        <span class="dm-summary-item"><span class="muted">Đã nhập:</span> <b>${completed.length}</b></span>
+        <span class="dm-summary-item"><span class="muted">Tổng SL:</span> <b>${totalQty.toLocaleString("vi-VN")}</b></span>
+        <span class="dm-summary-item is-brand"><span class="muted">Tổng tiền:</span> <b>${fmt(totalVal)}đ</b></span>
       `;
     }
 
@@ -614,7 +613,6 @@
             <span class="muted" style="font-size:12px">${stockText}</span>
             <button type="button" class="si-hsd-toggle${line.useLots ? " is-on" : ""}" data-idx="${idx}">${hsdBtnLabel}</button>
           </div>
-          <input type="text" class="dm-line-note si-line-note" data-idx="${idx}" placeholder="Ghi chú món hàng…" value="${esc(line.note || "")}">
         </td>
         <td class="dm-col-unit">${unitCell}</td>
         <td class="num dm-col-qty">
@@ -1102,6 +1100,8 @@
 
     const createBtn = $("#siCreateBtn");
     if (createBtn) createBtn.addEventListener("click", openNewReceipt);
+    const createBtnMob = $("#siCreateBtnMob");
+    if (createBtnMob) createBtnMob.addEventListener("click", openNewReceipt);
 
     const refreshBtn = $("#siRefreshBtn");
     if (refreshBtn) refreshBtn.addEventListener("click", async () => {
