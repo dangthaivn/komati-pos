@@ -702,7 +702,7 @@
               <span class="muted">· Tồn: <b class="dm-num">${l.systemQty.toLocaleString("vi-VN")}</b></span>
             </div>
             <div class="sc-lot-ctrl">
-              <span class="muted" style="font-size:12px">Thực tế:</span>
+              <span class="muted sc-lot-act-label">Thực tế:</span>
               <input type="number" class="sc-lot-act-input" data-idx="${idx}" data-lidx="${lIdx}" min="0" step="${qtyStepFor(line.unit)}" value="${l.actualQty}">
               <span class="dm-num ${diffClass(l.diffQty)}" data-sc-ldiff="${idx}-${lIdx}" style="min-width:44px;text-align:right;font-weight:700">${fmtSignedQty(l.diffQty)}</span>
               <button type="button" class="sc-zero-btn" data-sc-lot-zero="${idx}-${lIdx}" title="Đưa lô này về 0">Hết</button>
@@ -722,7 +722,6 @@
         <td class="dm-col-code dm-num">${esc(line.code || "")}</td>
         <td class="dm-col-name">
           <div class="dm-item-name">${esc(line.name || "")} <span class="dm-item-stock">${esc(line.unit || "")}</span></div>
-          <input type="text" class="dm-line-note sc-line-note" data-idx="${idx}" placeholder="Ghi chú lý do lệch…" value="${esc(line.note || "")}">
         </td>
         <td class="num sc-col-sys dm-num">${line.systemStockBefore.toLocaleString("vi-VN")}</td>
         <td class="num sc-col-act">${actCell}</td>
