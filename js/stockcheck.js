@@ -270,10 +270,9 @@
     if (summaryEl) {
       summaryEl.innerHTML = `
         <span class="dm-summary-item"><span class="muted">Đã cân bằng:</span> <b>${done.length}</b></span>
-        <span class="dm-summary-item is-green"><span class="muted">Lệch tăng (+):</span> <b>+${sumInc.toLocaleString("vi-VN")}</b></span>
-        <span class="dm-summary-item is-danger"><span class="muted">Lệch giảm (-):</span> <b>-${sumDec.toLocaleString("vi-VN")}</b></span>
-        <span class="dm-summary-item"><span class="muted">Giá trị lệch ròng:</span> <b class="${diffClass(sumNetVal)}">${fmtSignedMoney(sumNetVal)}</b></span>
-        <span class="muted" style="margin-left:auto;font-size:12.5px">Hiển thị ${filtered.length} phiếu</span>
+        <span class="dm-summary-item is-green"><span class="muted">Tăng:</span> <b>+${sumInc.toLocaleString("vi-VN")}</b></span>
+        <span class="dm-summary-item is-danger"><span class="muted">Giảm:</span> <b>-${sumDec.toLocaleString("vi-VN")}</b></span>
+        <span class="dm-summary-item"><span class="muted">Lệch ròng:</span> <b class="${diffClass(sumNetVal)}">${fmtSignedMoney(sumNetVal)}</b></span>
       `;
     }
 
@@ -1095,6 +1094,8 @@
 
     const createBtn = $("#scCreateBtn");
     if (createBtn) createBtn.addEventListener("click", openNewReceipt);
+    const createBtnMob = $("#scCreateBtnMob");
+    if (createBtnMob) createBtnMob.addEventListener("click", openNewReceipt);
 
     const refreshBtn = $("#scRefreshBtn");
     if (refreshBtn) refreshBtn.addEventListener("click", async () => {

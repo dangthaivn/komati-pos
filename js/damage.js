@@ -231,10 +231,9 @@
     const summaryEl = $("#dmSummaryBar");
     if (summaryEl) {
       summaryEl.innerHTML = `
-        <span class="dm-summary-item"><span class="muted">Phiếu hoàn thành:</span> <b>${completed.length}</b></span>
+        <span class="dm-summary-item"><span class="muted">Hoàn thành:</span> <b>${completed.length}</b></span>
         <span class="dm-summary-item"><span class="muted">Tổng SL hủy:</span> <b>${totalQty.toLocaleString("vi-VN")}</b></span>
-        <span class="dm-summary-item is-danger"><span class="muted">Tổng giá trị hủy:</span> <b>${fmt(totalVal)}đ</b></span>
-        <span class="muted" style="margin-left:auto;font-size:12.5px">Hiển thị ${filtered.length} phiếu</span>
+        <span class="dm-summary-item is-danger"><span class="muted">Giá trị hủy:</span> <b>${fmt(totalVal)}đ</b></span>
       `;
     }
 
@@ -903,6 +902,8 @@
 
     const createBtn = $("#dmCreateBtn");
     if (createBtn) createBtn.addEventListener("click", openNewReceipt);
+    const createBtnMob = $("#dmCreateBtnMob");
+    if (createBtnMob) createBtnMob.addEventListener("click", openNewReceipt);
 
     const refreshBtn = $("#dmRefreshBtn");
     if (refreshBtn) refreshBtn.addEventListener("click", async () => {
