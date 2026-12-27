@@ -123,11 +123,19 @@ service cloud.firestore {
     }
     match /stockIns/{doc} {
       allow read, create, update: if isStaff();
+      allow delete: if isAdmin() || (isStaff() && resource.data.status == 'draft');
+    }
+    match /suppliers/{doc} {
+      allow read, create, update: if isStaff();
       allow delete: if isAdmin();
     }
     match /stockChecks/{doc} {
       allow read, create, update: if isStaff();
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (isStaff() && resource.data.status == 'draft');
+    }
+    match /damageReceipts/{doc} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin() || (isStaff() && resource.data.status == 'draft');
     }
     match /stockChanges/{doc} {
       allow read, create, update: if isStaff();
