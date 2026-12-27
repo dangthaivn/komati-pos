@@ -179,30 +179,35 @@
           <div class="head-actions">
             <button id="dmLoadOlderBtn" class="btn btn-outline" type="button" hidden><i data-icon="history" data-size="15"></i> Tải lịch sử cũ hơn 60 ngày</button>
             <button id="dmRefreshBtn" class="btn btn-outline" type="button" title="Làm mới danh sách"><i data-icon="refresh-cw" data-size="15"></i><span class="btn-label"> Làm mới</span></button>
-            <button id="dmCreateBtn" class="btn btn-primary" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu xuất hủy</button>
+            <button id="dmCreateBtn" class="btn btn-primary dm-desk-only" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu xuất hủy</button>
           </div>
         </div>
-        <div class="toolbar dm-filters">
-          <input id="dmSearch" type="search" placeholder="Tìm theo mã phiếu, tên hàng, ghi chú…" autocomplete="off">
-          <select id="dmStatusFilter" title="Lọc theo trạng thái">
-            <option value="all">Tất cả trạng thái</option>
-            <option value="draft">Phiếu tạm</option>
-            <option value="completed">Hoàn thành</option>
-            <option value="cancelled">Đã hủy</option>
-          </select>
-          <select id="dmTimeFilter" title="Lọc theo thời gian">
-            <option value="today">Hôm nay</option>
-            <option value="7days">7 ngày qua</option>
-            <option value="month" selected>Tháng này</option>
-            <option value="custom">Tùy chỉnh</option>
-          </select>
+        <div class="toolbar dm-filters dm-unified-bar">
+          <div class="dm-search-action-row">
+            <input id="dmSearch" type="search" placeholder="Tìm mã phiếu, tên hàng, ghi chú…" autocomplete="off">
+            <button id="dmCreateBtnMob" class="btn btn-primary dm-mob-only" type="button"><i data-icon="plus" data-size="15"></i> Tạo phiếu</button>
+          </div>
+          <div id="dmSummaryBar" class="dm-summary-bar"></div>
+          <div class="dm-filter-selects">
+            <select id="dmStatusFilter" title="Lọc theo trạng thái">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="draft">Phiếu tạm</option>
+              <option value="completed">Hoàn thành</option>
+              <option value="cancelled">Đã hủy</option>
+            </select>
+            <select id="dmTimeFilter" title="Lọc theo thời gian">
+              <option value="today">Hôm nay</option>
+              <option value="7days">7 ngày qua</option>
+              <option value="month" selected>Tháng này</option>
+              <option value="custom">Tùy chỉnh</option>
+            </select>
+          </div>
           <div id="dmCustomDates" class="dm-custom-dates" hidden>
             <input id="dmFromDate" type="date" aria-label="Từ ngày">
             <span class="muted">đến</span>
             <input id="dmToDate" type="date" aria-label="Đến ngày">
           </div>
         </div>
-        <div id="dmSummaryBar" class="dm-summary-bar"></div>
         <div class="card table-card">
           <table class="tbl dm-list-tbl">
             <thead>
@@ -229,11 +234,13 @@
             <div class="dm-editor-topbar">
               <button id="dmEditorBackBtn" class="btn btn-outline btn-sm" type="button"><i data-icon="arrow-left" data-size="15"></i> Quay lại</button>
               <h2 id="dmEditorTitle">Xuất hủy</h2>
-              <div class="dm-search-box">
-                <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
-                <input id="dmProdSearch" type="search" placeholder="Tìm hàng theo mã, tên hoặc quét mã vạch…" autocomplete="off">
-                <button id="dmProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
-                <div id="dmProdSuggest" class="dm-suggest" hidden></div>
+              <div class="dm-editor-search-row">
+                <div class="dm-search-box">
+                  <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
+                  <input id="dmProdSearch" type="search" placeholder="Tìm mã, tên hàng hoặc quét…" autocomplete="off">
+                  <button id="dmProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
+                  <div id="dmProdSuggest" class="dm-suggest" hidden></div>
+                </div>
               </div>
             </div>
             <div class="card dm-table-card">
@@ -305,30 +312,35 @@
           <div class="head-actions">
             <button id="siLoadOlderBtn" class="btn btn-outline" type="button" hidden><i data-icon="history" data-size="15"></i> Tải lịch sử cũ hơn 60 ngày</button>
             <button id="siRefreshBtn" class="btn btn-outline" type="button" title="Làm mới danh sách"><i data-icon="refresh-cw" data-size="15"></i><span class="btn-label"> Làm mới</span></button>
-            <button id="siCreateBtn" class="btn btn-primary" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu nhập</button>
+            <button id="siCreateBtn" class="btn btn-primary dm-desk-only" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu nhập</button>
           </div>
         </div>
-        <div class="toolbar dm-filters">
-          <input id="siSearchList" type="search" placeholder="Tìm theo mã phiếu, nhà cung cấp, tên hàng, ghi chú…" autocomplete="off">
-          <select id="siStatusFilter" title="Lọc theo trạng thái">
-            <option value="all">Tất cả trạng thái</option>
-            <option value="draft">Phiếu tạm</option>
-            <option value="completed">Đã nhập hàng</option>
-            <option value="cancelled">Đã hủy</option>
-          </select>
-          <select id="siTimeFilter" title="Lọc theo thời gian">
-            <option value="today">Hôm nay</option>
-            <option value="7days">7 ngày qua</option>
-            <option value="month" selected>Tháng này</option>
-            <option value="custom">Tùy chỉnh</option>
-          </select>
+        <div class="toolbar dm-filters dm-unified-bar">
+          <div class="dm-search-action-row">
+            <input id="siSearchList" type="search" placeholder="Tìm mã phiếu, NCC, tên hàng…" autocomplete="off">
+            <button id="siCreateBtnMob" class="btn btn-primary dm-mob-only" type="button"><i data-icon="plus" data-size="15"></i> Tạo phiếu</button>
+          </div>
+          <div id="siSummaryBar" class="dm-summary-bar"></div>
+          <div class="dm-filter-selects">
+            <select id="siStatusFilter" title="Lọc theo trạng thái">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="draft">Phiếu tạm</option>
+              <option value="completed">Đã nhập hàng</option>
+              <option value="cancelled">Đã hủy</option>
+            </select>
+            <select id="siTimeFilter" title="Lọc theo thời gian">
+              <option value="today">Hôm nay</option>
+              <option value="7days">7 ngày qua</option>
+              <option value="month" selected>Tháng này</option>
+              <option value="custom">Tùy chỉnh</option>
+            </select>
+          </div>
           <div id="siCustomDates" class="dm-custom-dates" hidden>
             <input id="siFromDate" type="date" aria-label="Từ ngày">
             <span class="muted">đến</span>
             <input id="siToDate" type="date" aria-label="Đến ngày">
           </div>
         </div>
-        <div id="siSummaryBar" class="dm-summary-bar"></div>
         <div class="card table-card">
           <table class="tbl dm-list-tbl">
             <thead>
@@ -356,13 +368,15 @@
             <div class="dm-editor-topbar">
               <button id="siEditorBackBtn" class="btn btn-outline btn-sm" type="button"><i data-icon="arrow-left" data-size="15"></i> Quay lại</button>
               <h2 id="siEditorTitle">Nhập hàng</h2>
-              <div class="dm-search-box si-search-box">
-                <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
-                <input id="siProdSearch" type="search" placeholder="Tìm hàng theo mã, tên hoặc quét mã vạch…" autocomplete="off">
-                <button id="siProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
-                <div id="siProdSuggest" class="dm-suggest" hidden></div>
+              <div class="dm-editor-search-row">
+                <div class="dm-search-box si-search-box">
+                  <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
+                  <input id="siProdSearch" type="search" placeholder="Tìm mã, tên hàng hoặc quét…" autocomplete="off">
+                  <button id="siProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
+                  <div id="siProdSuggest" class="dm-suggest" hidden></div>
+                </div>
+                <button id="siQuickCreateProdBtn" class="btn btn-outline dm-editor-side-btn" type="button" title="Tạo mặt hàng mới và thêm ngay vào phiếu"><i data-icon="plus" data-size="15"></i> Tạo mới</button>
               </div>
-              <button id="siQuickCreateProdBtn" class="btn btn-outline btn-sm" type="button" title="Tạo mặt hàng mới và thêm ngay vào phiếu"><i data-icon="plus" data-size="15"></i> Tạo mới</button>
             </div>
             <div class="card dm-table-card">
               <div class="dm-table-scroll">
@@ -451,30 +465,35 @@
           <div class="head-actions">
             <button id="scLoadOlderBtn" class="btn btn-outline" type="button" hidden><i data-icon="history" data-size="15"></i> Tải lịch sử cũ hơn 60 ngày</button>
             <button id="scRefreshBtn" class="btn btn-outline" type="button" title="Làm mới danh sách"><i data-icon="refresh-cw" data-size="15"></i><span class="btn-label"> Làm mới</span></button>
-            <button id="scCreateBtn" class="btn btn-primary" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu kiểm kho</button>
+            <button id="scCreateBtn" class="btn btn-primary dm-desk-only" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu kiểm kho</button>
           </div>
         </div>
-        <div class="toolbar dm-filters">
-          <input id="scSearchList" type="search" placeholder="Tìm theo mã phiếu, tên hàng, ghi chú…" autocomplete="off">
-          <select id="scStatusFilter" title="Lọc theo trạng thái">
-            <option value="all">Tất cả trạng thái</option>
-            <option value="draft">Phiếu tạm</option>
-            <option value="completed">Đã cân bằng</option>
-            <option value="cancelled">Đã hủy</option>
-          </select>
-          <select id="scTimeFilter" title="Lọc theo thời gian">
-            <option value="today">Hôm nay</option>
-            <option value="7days">7 ngày qua</option>
-            <option value="month" selected>Tháng này</option>
-            <option value="custom">Tùy chỉnh</option>
-          </select>
+        <div class="toolbar dm-filters dm-unified-bar">
+          <div class="dm-search-action-row">
+            <input id="scSearchList" type="search" placeholder="Tìm mã phiếu, tên hàng, ghi chú…" autocomplete="off">
+            <button id="scCreateBtnMob" class="btn btn-primary dm-mob-only" type="button"><i data-icon="plus" data-size="15"></i> Tạo phiếu</button>
+          </div>
+          <div id="scSummaryBar" class="dm-summary-bar"></div>
+          <div class="dm-filter-selects">
+            <select id="scStatusFilter" title="Lọc theo trạng thái">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="draft">Phiếu tạm</option>
+              <option value="completed">Đã cân bằng</option>
+              <option value="cancelled">Đã hủy</option>
+            </select>
+            <select id="scTimeFilter" title="Lọc theo thời gian">
+              <option value="today">Hôm nay</option>
+              <option value="7days">7 ngày qua</option>
+              <option value="month" selected>Tháng này</option>
+              <option value="custom">Tùy chỉnh</option>
+            </select>
+          </div>
           <div id="scCustomDates" class="dm-custom-dates" hidden>
             <input id="scFromDate" type="date" aria-label="Từ ngày">
             <span class="muted">đến</span>
             <input id="scToDate" type="date" aria-label="Đến ngày">
           </div>
         </div>
-        <div id="scSummaryBar" class="dm-summary-bar"></div>
         <div class="card table-card">
           <table class="tbl dm-list-tbl">
             <thead>
@@ -503,13 +522,15 @@
             <div class="dm-editor-topbar">
               <button id="scEditorBackBtn" class="btn btn-outline btn-sm" type="button"><i data-icon="arrow-left" data-size="15"></i> Quay lại</button>
               <h2 id="scEditorTitle">Kiểm kho</h2>
-              <div class="dm-search-box sc-search-box">
-                <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
-                <input id="scProdSearch" type="search" placeholder="Tìm hàng theo mã, tên, mã lô hoặc quét mã vạch…" autocomplete="off">
-                <button id="scProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
-                <div id="scProdSuggest" class="dm-suggest" hidden></div>
+              <div class="dm-editor-search-row">
+                <div class="dm-search-box sc-search-box">
+                  <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
+                  <input id="scProdSearch" type="search" placeholder="Tìm mã, tên, mã lô hoặc quét…" autocomplete="off">
+                  <button id="scProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
+                  <div id="scProdSuggest" class="dm-suggest" hidden></div>
+                </div>
+                <button id="scPickGroupBtn" class="btn btn-outline dm-editor-side-btn" type="button" title="Nạp nhanh hàng loạt theo nhóm hàng"><i data-icon="layers" data-size="15"></i> Chọn nhóm</button>
               </div>
-              <button id="scPickGroupBtn" class="btn btn-outline btn-sm" type="button" title="Nạp nhanh hàng loạt theo nhóm hàng"><i data-icon="layers" data-size="15"></i> Chọn theo nhóm</button>
             </div>
 
             <div class="sc-subbar">
