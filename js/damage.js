@@ -542,8 +542,8 @@
           const cls = lotExpiryClass(l.expiryDate);
           const over = (parseFloat(l.qty) || 0) > avail + 1e-6;
           return `<span class="dm-lot-chip ${cls}" title="Tồn hiện có: ${avail} ${esc(prod.unit || "")}">
-            <span><b>${esc(l.lotCode || "Lô")}</b> · ${esc(fmtDateShort(l.expiryDate))} (Tồn: ${avail})</span>
-            <span>SL:</span>
+            <span class="dm-lot-info"><b>${esc(l.lotCode || "Lô")}</b> · HSD: ${esc(fmtDateShort(l.expiryDate))} (Tồn: ${avail})</span>
+            <span class="dm-lot-sl">SL:</span>
             <input type="number" class="dm-lot-chip-qty${over ? " is-error" : ""}" data-idx="${idx}" data-lidx="${lIdx}" min="0" max="${avail}" step="${qtyStepFor(prod.unit)}" value="${l.qty}">
             <button type="button" class="dm-lot-chip-del" data-idx="${idx}" data-lidx="${lIdx}" title="Bỏ lô này" aria-label="Bỏ lô">${icon("x", 13)}</button>
           </span>`;
@@ -566,7 +566,6 @@
         <td class="dm-col-code dm-num">${esc(line.code || "")}</td>
         <td class="dm-col-name">
           <div class="dm-item-name">${esc(line.name || "")}<span class="dm-item-stock">${stockText}</span></div>
-          <input type="text" class="dm-line-note" data-idx="${idx}" placeholder="Ghi chú lý do hủy (dập, thối, quá hạn…)" value="${esc(line.note || "")}">
           ${errMsg ? `<div class="dm-line-err">${esc(errMsg)}</div>` : ""}
         </td>
         <td class="dm-col-unit">${unitCell}</td>
