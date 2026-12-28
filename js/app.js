@@ -949,7 +949,22 @@ function openProductForm(p, opts) {
   // opts.code: điền sẵn mã (mở từ phiếu nhập khi quét mã chưa có);
   // opts.onSaved/onCancel: quay lại phiếu nhập sau khi lưu/hủy (v176-dev).
   opts = opts || {};
+  const fromStockIn = !!opts.fromStockIn && !p;
   const card = openModal(productFormHTML(p), true);
+  if (fromStockIn) {
+    const stInp = card.querySelector('[name="stock"]');
+    const stLab = stInp && stInp.closest("label");
+    if (stLab && stLab.firstChild && stLab.firstChild.nodeType === 3) {
+      stLab.firstChild.textContent = "Số lượng nhập (phiếu này) ";
+    }
+    const lotsBoxEl = card.querySelector(".lots-box");
+    const hintEl = document.createElement("p");
+    hintEl.className = "muted";
+    hintEl.style.cssText = "margin:4px 0 10px;font-size:12.5px;color:var(--blue)";
+    hintEl.textContent = "Số lượng & HSD nhập ở đây sẽ đưa vào phiếu nhập, chỉ cộng kho khi bấm Hoàn thành.";
+    if (lotsBoxEl && lotsBoxEl.parentNode) lotsBoxEl.parentNode.insertBefore(hintEl, lotsBoxEl.nextSibling);
+    else if (stLab && stLab.parentNode) stLab.parentNode.insertBefore(hintEl, stLab.nextSibling);
+  }
   let imageData = p?.image || "";
   // Xem trước ảnh + nút ✕ để xóa ảnh (tải nhầm thì bấm ✕ rồi chọn ảnh
   // mới). Khung xem trước đặt ngoài <label> để bấm ✕ không vô tình mở
@@ -1221,8 +1236,21 @@ function openProductForm(p, opts) {
       }
       // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
       // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
-      const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
-      const stock = isBundle ? 0 : (lots.length ? lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
+      const enteredLots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
+      const enteredStock = isBundle ? 0 : (enteredLots.length ? enteredLots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
+      // Khi tạo mới từ màn hình Phiếu nhập hàng: TUYỆT ĐỐI lưu stock = 0, lots = []
+      // vào Firestore; chỉ chuyển số lượng & lô/HSD sang phiếu nhập (cộng kho khi bấm Hoàn thành).
+      const initialStockIn = fromStockIn ? {
+        qty: DB.roundQty(Math.max(0, enteredStock)),
+        hasHSD: !isBundle && hasLotsBox.checked,
+        lots: enteredLots.map((l) => ({
+          code: String(l.code || "").trim(),
+          expiryDate: l.expiryDate || null,
+          qty: DB.roundQty(Math.max(0, parseFloat(l.qty) || 0)),
+        })),
+      } : null;
+      const lots = fromStockIn ? [] : enteredLots;
+      const stock = fromStockIn ? 0 : enteredStock;
       const exps = lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
       const item = {
         id: p?.id || DB.uid("sp"),
@@ -1236,7 +1264,7 @@ function openProductForm(p, opts) {
         units: isBundle ? [] : units,
         lots,
         stock,
-        expiryDate: isBundle ? null : (exps.length ? exps[0] : null),
+        expiryDate: (isBundle || fromStockIn) ? null : (exps.length ? exps[0] : null),
       };
       if (isBundle) item.isBundle = true;
       // Giữ vị trí đã sắp xếp trên web bán hàng (shopOrder, v177-dev):
@@ -1251,10 +1279,10 @@ function openProductForm(p, opts) {
       if (p) notifyStockChange(item, p.stock || 0, item.stock || 0, "edit");
       // Tạo mới: có số lượng thì báo ngay (số lượng × giá vốn); số lượng
       // bằng 0 thì không báo (10/12).
-      else if ((item.stock || 0) > 0) notifyStockChange(item, 0, item.stock || 0, "create");
+      else if (!fromStockIn && (item.stock || 0) > 0) notifyStockChange(item, 0, item.stock || 0, "create");
       closeModal(); renderProducts();
-      notify(`Đã lưu hàng hóa "${item.name}".`);
-      if (opts.onSaved) opts.onSaved(item);
+      notify(fromStockIn ? `Đã tạo "${item.name}" và thêm vào phiếu nhập (chưa cộng kho).` : `Đã lưu hàng hóa "${item.name}".`);
+      if (opts.onSaved) opts.onSaved(item, initialStockIn);
     } catch (err) {
       // Lưu dở: mở nút lại để thử lại, form vẫn còn. Ghi rõ lỗi thật ra
       // console và hiện luôn trong thông báo để biết là lỗi mạng, lỗi
