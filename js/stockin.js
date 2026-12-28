@@ -456,7 +456,7 @@
     };
   }
 
-  function addProductToDraft(prod) {
+  function addProductToDraft(prod, initialStockIn) {
     if (!siDraft || !prod) return;
     if (prod.isBundle) { notify("Không nhập trực tiếp giỏ quà/combo. Hãy nhập từng mặt hàng thành phần."); return; }
     DB.ensureLots(prod);
@@ -476,8 +476,25 @@
       return;
     }
 
-    const managed = hasManagedLots(prod);
-    const lots = managed ? [makeDefaultLotEntry(prod, [])] : [];
+    const init = initialStockIn || null;
+    const managed = init ? !!(init.hasHSD || (Array.isArray(init.lots) && init.lots.length)) : hasManagedLots(prod);
+    let lots = [];
+    if (managed) {
+      if (init && Array.isArray(init.lots) && init.lots.length) {
+        lots = init.lots.map((l, i) => ({
+          mode: "new",
+          lotId: "",
+          lotCode: String(l.code || "").trim() || ("Lô " + (i + 1)),
+          expiryDate: l.expiryDate || "",
+          qty: DB.roundQty(parseFloat(l.qty) > 0 ? parseFloat(l.qty) : 1),
+        }));
+      } else {
+        const defLot = makeDefaultLotEntry(prod, []);
+        if (init && init.qty > 0) defLot.qty = DB.roundQty(init.qty);
+        lots = [defLot];
+      }
+    }
+    const initQty = (init && init.qty > 0) ? DB.roundQty(init.qty) : 1;
     const line = {
       productId: prod.id,
       code: prod.code || "",
@@ -485,8 +502,8 @@
       unit: prod.unit || "Cái",
       baseUnit: prod.unit || "Cái",
       unitFactor: 1,
-      qty: 1,
-      baseQty: 1,
+      qty: initQty,
+      baseQty: initQty,
       unitCost: Math.round(Number(prod.costPrice) || 0),
       baseUnitCost: Number(prod.costPrice) || 0,
       totalValue: 0,
@@ -1226,9 +1243,10 @@
       hideProdSuggest();
       openProductForm(null, {
         code: prefillCode,
-        onSaved: (item) => {
+        fromStockIn: true,
+        onSaved: (item, initialStockIn) => {
           if (item && !item.isBundle) {
-            addProductToDraft(item);
+            addProductToDraft(item, initialStockIn);
             if (searchInp) searchInp.value = "";
           }
         },
